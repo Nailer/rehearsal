@@ -1,0 +1,14 @@
+name: rehearsal
+category: apps
+version: 0.1.0
+license: MIT
+sdk: openminion==0.1.26
+author: Nailer
+repository: https://github.com/Nailer/rehearsal
+description: >-
+  Dress rehearsals for OpenMinion agent skills. Plays practice requests through a real OpenMinion
+  agent and reports whether the skill was picked at the right moments, how much of its recipe
+  actually reached the model, and whether the answers followed it; records every model call for
+  key-free replay, and admits the skill only with a passing report as evidence.
+status: active
+hackathon: "Cortensor Hackathon #5"
