@@ -1,8 +1,9 @@
 # Findings — OpenMinion 0.1.26
 
 What Rehearsal found while testing OpenMinion's skills building block. "New" means we found no
-matching report among OpenMinion's 355 issues on 13 Dec 2026. Each finding has reproduction steps;
-the drafts at the end are ready to file upstream (not filed yet).
+matching report among OpenMinion's 355 issues on 13 Dec 2026. Each finding has reproduction steps.
+Filed upstream on 15 Dec 2026: F1 as openminion#1184, F2 as #1185, F3 as #1186 and F4 as #1187; the live
+numbers for F6 were added to #719 (links at the end).
 
 Two sources:
 
@@ -32,7 +33,7 @@ out above. Run 2 lost one judge verdict to the same replacement and one to a tim
 counted above, read from the judge model's own reply. Both problems are fixed (see F6), and run 3
 used the final build.
 
-## F1 — A selected skill reaches the model cut to its first ~150 tokens; its Checks section never does (new)
+## F1 — A selected skill reaches the model cut to its first ~150 tokens; its Checks section never does (new; filed as openminion#1184)
 
 **What happens.** In a plain SDK turn (`Agent.run`) where the picker selects one skill, the model
 request carries a `[SKILL SNIPPET]` block made of a short header, the skill's Summary / Skill Card,
@@ -86,7 +87,7 @@ if the skill repeats them in its Skill Card, and only in that card's words.
 answering; (3) at minimum, report it: `skill_snippet_truncated`, stored vs delivered size, in run
 metadata.
 
-## F2 — `openminion skill test` reports "passed" when the portable-format check fails (new)
+## F2 — `openminion skill test` reports "passed" when the portable-format check fails (new; filed as openminion#1185)
 
 **What happens.** `skill test` returns `outcome: "passed"` while
 `bundle_results[0].portable_conformance` is `{"ok": false, "errors": ["portable.name_invalid"]}`.
@@ -104,7 +105,7 @@ openminion skill test examples/skills/plan-checkpoints   # outcome: passed
 **Suggested fix.** Show portable-format errors in the summary and outcome (e.g. `passed_with_warnings`),
 or default `--require-portable` on for skills that declare Agent Skills front matter.
 
-## F3 — The picker is never shown `description` or `when_to_use` (new)
+## F3 — The picker is never shown `description` or `when_to_use` (new; filed as openminion#1186)
 
 **What happens.** The picker prompt lists each skill as `id | canonical_name | name | summary | tags | tools`.
 `summary` is the Skill Card / Summary section. The front-matter `description` is not shown, and
@@ -130,7 +131,7 @@ per skill (see the per-skill sections of the sweep table).
 next to the Skill Card summary rather than only in its place; or update the examples to keys OpenMinion
 reads, and warn louder at ingest.
 
-## F4 — The SDK result does not say which skill was picked (new)
+## F4 — The SDK result does not say which skill was picked (new; filed as openminion#1187)
 
 **What happens.** `AgentRunResult.metadata["llm_call_counts_by_purpose"]` shows
 `"skill_selection": 1`, but neither the result nor the session timeline records which skill ids
@@ -144,12 +145,13 @@ snippet size to run metadata and the timeline.
 `result.metadata["llm_call_counts_by_purpose"]`, `["llm_usage_coverage"]` and others are JSON
 *strings*, not dicts, so `metadata[...]["skill_selection"]` fails. Rehearsal decodes them.
 
-## F6 — A valid answer is swapped for a canned reply when the model's `task_update` has no `objective` (known; live numbers and likely cause are ours)
+## F6 — A valid answer is swapped for a canned reply when the model's `task_update` has no `objective` (known: #719, #895; the live numbers are ours)
 
 Known upstream as openminion #719 ("An invalid optional task_update on a first turn ends it with
 'Please restate the current task'") and #895 (task-context preflight discards a turn's tool calls and
-returns a canned clarify). What the live runs add: how often it happens with a popular open model, the
-exact trigger, a likely cause in the tool schema, and that typed agents are hit too.
+returns a canned clarify). What the live runs add: how often it happens with a popular open model and its exact
+trigger, plus a recording that replays it with no key. The schema cause below was first reported on
+#719 (7 Dec) and confirmed there by a maintainer; we added our numbers there on 15 Dec.
 
 **What happens.** On the answer turn the model calls OpenMinion's `respond` tool with its answer and a
 `task_update`. When that `task_update` starts a task (`"operation": "start"`) without an `objective`,
@@ -162,15 +164,21 @@ should-skip requests alike; the discarded answers were complete, 237 to 4,137 ch
 replaced replies carried `task_update: {"operation": "start", "expected_revision": 0, "user_quote": …}`
 with no `objective`; all 16 answers that got through included one.
 
-**Likely cause.** In the `respond` schema OpenMinion sends to the model, `task_update.required` is
+**Likely cause** (first reported on #719). In the `respond` schema OpenMinion sends to the model, `task_update.required` is
 `["operation", "expected_revision", "user_quote"]`. `objective` is optional in the schema; only the
 description says "start/replace requires a resolved objective". A model that follows the schema may
 leave it out.
 
-**Typed agents too.** The judge is `Agent(output_type=JudgeReport)`. In run 2 the judge model returned
-valid verdict JSON four times and OpenMinion still raised `AgentOutputValidationError`, on a canned
-"rehearsal-judge: [act] … side effect" text; in run 3 it happened once (compare #720, typed answers
-replaced by a truncated copy).
+**Typed agents fail differently (known: #1087; our evidence is on #1170).** The judge is
+`Agent(output_type=JudgeReport)` with instructions that end "Return JSON only, matching the schema." In 1 of
+3 gradings in runs 2 and 3, the judge model's reply was valid `JudgeReport` JSON, and the closure judge
+returned it as a string in `final_answer`. OpenMinion's argument decoder (`_decode_bridge_json_like`)
+turned that string into a dict, so `ClosureJudgment` failed (`final_answer: Input should be a valid
+string`); the turn ended with "[act] closure judgment unavailable; turn marked unverified and stopped. …"
+and `Agent.run` raised `AgentOutputValidationError` on that text (telemetry:
+`brain.closure_gate.invalid_structured_output`, then `brain.fail_closed.judge_invalid_output`). The
+recorded reply reproduces it offline; details in [our comment on #1170](https://github.com/openminion/openminion/issues/1170#issuecomment-7735945594). We first put it down to
+#720 (a truncated copy), then to #1170's raw-JSON instructions, until the recording showed the cause.
 
 **Suggested fix.** Make `objective` required for `start`/`replace` in the schema (or split the
 operations); keep the answer and drop or repair an invalid `task_update` rather than discarding the
@@ -192,32 +200,16 @@ shows "canned reply" for `onboarding-redo` and `release-notes`; the recording ho
 - openminion#1074: one-line turns send very large prompts. Measured from the provider's usage in the live
   runs: ~8,600–8,800 prompt tokens per request (the picker ~500, the answer turn ~8,000) with memory off.
 - openminion#719, #895: see F6.
+- openminion#1087 (cause) and #1170 (symptom): "closure judgment unavailable" when the closure judge's
+  `final_answer` is JSON; seen in the judge (see F6).
 
-## Issue drafts (to file upstream — not filed)
+## Filed upstream (15 Dec 2026, as Nailer)
 
-**1. `[0.1.26] Selected skill is cut to ~150 tokens before it reaches the model; Checks section never delivered`**
-> Body: F1 above (what happens, sweep and live evidence, reproduce, source pointers, suggested fix).
+- F1: [openminion#1184](https://github.com/openminion/openminion/issues/1184): a selected skill reaches the model cut to ~150 tokens; its Checks section never arrives
+- F2: [openminion#1185](https://github.com/openminion/openminion/issues/1185): `skill test` reports "passed" while `portable_conformance.ok` is false
+- F3: [openminion#1186](https://github.com/openminion/openminion/issues/1186): the picker never sees `description` or `when_to_use`
+- F4: [openminion#1187](https://github.com/openminion/openminion/issues/1187): `AgentRunResult` does not say which skill was selected (enhancement)
+- F6: [live numbers added to #719](https://github.com/openminion/openminion/issues/719#issuecomment-7735757067)
 
-**2. `[0.1.26] skill test says "passed" when portable_conformance.ok is false`**
-> Body: F2 above.
-
-**3. `[0.1.26] Skill picker never sees description or when_to_use; examples use keys ingest drops`**
-> Body: F3 above.
-
-**4. `[0.1.26] AgentRunResult does not expose which skill was selected`**
-> Body: F4 above (feature request; small patch possible: add the ids to run metadata).
-
-**5. Comment on #719 (and link from #895): live numbers and a likely cause**
-> Live evidence on 0.1.26 (`Agent.run`, memory off, Cerebras `gpt-oss-120b`, 24 single-turn requests):
-> the answer was replaced by "I could not safely update the task conditions…" in 6 turns. Each time the
-> model's `respond` call held a complete answer (237–4,137 characters) and
-> `task_update: {"operation": "start", "expected_revision": 0, "user_quote": …}` with no `objective`;
-> all 16 answers that got through included `objective`. `run_state` was `completed` with no error.
-> Likely cause: the `respond` schema lists only `operation`, `expected_revision`, `user_quote` as
-> required in `task_update`, while its description says start/replace requires an objective. A
-> replayable recording (no key needed) is linked from the Rehearsal repo.
-
-**6. Comment on #720: typed output replaced in a plain judge agent**
-> `Agent(output_type=…)` raised `AgentOutputValidationError` although the model had returned valid JSON
-> for the schema (four times in one turn); the final text was a canned "[act] … side effect" message.
-> Details and recording as in F6.
+- F6, typed judge: [evidence on #1170](https://github.com/openminion/openminion/issues/1170#issuecomment-7735945594): the recorded request/response, schema and manifest, plus an
+  offline check showing #1087's decoder breaks the closure judge's `final_answer`

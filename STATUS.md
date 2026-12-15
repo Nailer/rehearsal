@@ -16,4 +16,5 @@
 ## Next
 - Multi-turn practice requests (skills that ask a clarifying question first).
 - Token-aware pacing: Rehearsal paces free tiers by requests per minute, but providers also cap tokens per minute.
-- Upstream: issue and comment drafts are in `docs/FINDINGS.md`; a patch to expose the selected skill ids in run metadata.
+- Upstream: filed openminion#1184–#1187, live numbers on #719, and evidence on #1170 pointing to #1087
+  (15 Dec). Possible follow-up: a patch exposing the selected skill ids in run metadata (#1187).

@@ -31,10 +31,12 @@ Built for Cortensor Hackathon #5 on `openminion==0.1.26`. MIT licensed.
   conditions. Please restate the current task…", while the SDK reported the turn as completed. Every
   swapped answer had a `task_update` without `objective`; every kept one had it. This is known upstream
   (#719, #895); Rehearsal flags it and grades what the model actually wrote.
-- **Typed output is hit too**: the judge's valid verdicts were dropped the same way; Rehearsal reads
-  them from the judge model's own reply.
+- **Typed output is hit too, differently**: in 2 of 9 gradings OpenMinion replaced the judge's valid
+  verdicts with a canned "closure judgment unavailable" line (an argument-decoding bug, #1087); Rehearsal reads them from
+  the judge model's own reply.
 
-Run 3's recording is in the repo, so you can replay it with no key (see Quick start, step 2).
+Run 3's recording is in the repo, so you can replay it with no key (see Quick start, step 2). The four new
+findings are filed upstream: [#1184](https://github.com/openminion/openminion/issues/1184), [#1185](https://github.com/openminion/openminion/issues/1185), [#1186](https://github.com/openminion/openminion/issues/1186), [#1187](https://github.com/openminion/openminion/issues/1187).
 
 **A free check** (`rehearse check`, no key) over all 23 example skills OpenMinion ships:
 

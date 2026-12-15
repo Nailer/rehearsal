@@ -41,12 +41,15 @@
 8. **Check what the user saw, not only what the model said.** In 6 of 24 live turns the model wrote a
    full answer and OpenMinion showed a canned "please restate the task" line instead, while
    `run_state` said `completed`. Comparing the model's `respond` call with `result.text` was the only
-   way to notice. The same applies to typed output: the judge's valid verdicts were dropped the same way.
+   way to notice. Typed output needs the same care: in 2 of 9 gradings OpenMinion swapped the judge's
+   valid verdicts for a canned "closure judgment unavailable" line.
 
 9. **Claim conservatively.** Our first version said the model "failed exactly the checks it never saw".
    It was wrong: the Skill Card repeats two of those checks in other words. Now a check only counts as
    "never reached the model" if not even its words arrived, and the report shows exactly what the model
-   received, so anyone can check.
+   received, so anyone can check. Recordings make such corrections cheap: we first blamed the judge
+   failures on a known truncation bug (#720); replaying the recording showed OpenMinion's own message
+   and telemetry, and the recorded reply then reproduced the real cause offline: a decoder bug (#1087).
 
 10. **A live run is a sample.** The same plan gave 7, 8 and 7 right picks, and 3, 1 and 2 swapped
     answers, over three runs. A recording makes one run repeatable, not representative: rehearse more

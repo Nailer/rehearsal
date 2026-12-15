@@ -8,7 +8,7 @@ Nothing here has been posted. Fill the TODOs, then post them yourself or say "go
 - [ ] Starred and forked `openminion/openminion`; followed `openminion` and `cortensor` on GitHub (owner's account)
 - [x] Live rehearsals with a real model: three runs on Cerebras `gpt-oss-120b`; run 3's recording is in `examples/recordings/` and replays to the same result
 - [ ] Demo video, 1–5 minutes (script: `docs/DEMO.md`), uploaded and linked
-- [ ] Issues filed upstream for the new findings (`docs/FINDINGS.md`), so maintainers can acknowledge them before the deadline
+- [x] Issues filed upstream for the new findings: [#1184](https://github.com/openminion/openminion/issues/1184), [#1185](https://github.com/openminion/openminion/issues/1185), [#1186](https://github.com/openminion/openminion/issues/1186), [#1187](https://github.com/openminion/openminion/issues/1187), plus live numbers on [#719](https://github.com/openminion/openminion/issues/719#issuecomment-7735757067) and evidence on [#1170](https://github.com/openminion/openminion/issues/1170#issuecomment-7735945594) (15 Dec, as Nailer)
 - [ ] PR to `cortensor/community-projects` adding `apps/rehearsal/`
 - [ ] DoraHacks BUIDL submitted (deadline: 18 Dec 2026, Pacific time)
 - [ ] Decide how to disclose AI assistance (this project was built with Claude Code)
@@ -38,12 +38,14 @@ it (graded by a typed `Agent[str, JudgeReport]`). Every model call is recorded f
 - **The model gets ~150 tokens of a selected skill.** OpenMinion stores the whole recipe, but in a plain SDK turn
   the model receives the Skill Card and the first step, then `[truncated]`: across the 23 example skills OpenMinion
   ships, 21 are cut off and their Checks sections never arrive. Live, the one check that never reached the model
-  failed in all 7 graded answers.
+  failed in all 7 graded answers. Filed as openminion#1184.
 - **OpenMinion swapped 6 of 24 live answers for a canned "please restate the task" reply** while reporting the
   turn as completed. Every swap had a `task_update` without `objective`, which the tool schema marks optional
-  (known: #719, #895). Rehearsal detects it, grades what the model wrote, and recovers typed verdicts the same way.
+  (known: #719, #895). Rehearsal detects it, grades what the model wrote, and reads the judge's verdicts from the
+  model's reply when OpenMinion drops them (#1087).
 - `skill test` says "passed" for 21 example skills that fail its own portable-format check, and the picker never
-  sees `description` or `when_to_use`. Details and reproduction steps: `docs/FINDINGS.md`.
+  sees `description` or `when_to_use` (filed as #1185, #1186; plus #1187 to name the selected skill in the result).
+  Details and reproduction steps: `docs/FINDINGS.md`.
 
 ## Hackathon #5 checklist
 - [ ] Starred & forked `openminion/openminion`, followed `openminion` + `cortensor`
