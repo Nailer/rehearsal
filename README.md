@@ -234,7 +234,7 @@ written into OpenMinion's config or into recordings.
 With AI assistance, which the hackathon allows: Claude Code (Anthropic's Claude) proposed the idea, wrote
 most of the code, tests and docs, and ran the experiments; the author set the goal, reviewed the work and
 approved every public step (this repo, the upstream issues and comments, the submission). Commits carry a
-`Co-Authored-By: Claude` line. Before submitting, a strict review found 29 bugs in v0.1.0, all fixed in
+`Co-Authored-By: Claude` line. Before submitting, a strict review and the checks after it found 30 bugs in v0.1.0, all fixed in
 v0.1.1 ([RELEASE.md](RELEASE.md)). The demo video was rendered by a script from real terminal recordings
 (`docs/demo/`); no footage was edited beyond shortening waits.
 

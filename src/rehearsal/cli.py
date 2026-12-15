@@ -29,7 +29,7 @@ def _progress(msg: str) -> None:
 
 
 def _fail(msg: str, code: int = 2) -> None:
-    err.print(f"[red]{escape(msg)}[/]")
+    err.print(f"[red]{escape(msg)}[/]", soft_wrap=True)   # one line, so logs and CI keep it whole
     raise typer.Exit(code)
 
 

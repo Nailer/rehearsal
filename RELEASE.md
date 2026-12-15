@@ -1,8 +1,8 @@
 # Release notes — `rehearsal`
 
 ## v0.1.1 (2026-12-15)
-A strict review before submission found 27 bugs, and checking the fixes found two more. All 29 are fixed,
-each with a test (49 tests now, 6 of them through the real OpenMinion runtime).
+A strict review before submission found 27 bugs; checking the fixes found two more, and CI one more. All 30
+are fixed, each with a test (49 tests now, 6 of them through the real OpenMinion runtime).
 - **Measurement.** The skill block Rehearsal measures now ends with its own message. Before, it ran into the
   user's request, which overstated the block (~150 tokens; it is ~120, OpenMinion's `skills_tokens`) and, in
   `check`, could count words of the skill's own description as delivered. The published sweep moves from 7 to
@@ -37,6 +37,8 @@ each with a test (49 tests now, 6 of them through the real OpenMinion runtime).
   shows what arrived only in other words (+≈), with a legend; paths are printed relative to the current
   folder, or with `~` for the home folder.
 - **`.env`.** `export KEY=…` lines and inline comments.
+- **Errors.** An input error is printed on one line whatever the terminal width; on CI's 80 columns it was
+  split mid-sentence.
 - **README.** `python3` in the setup line (macOS has no `python`).
 - **Examples.** A revised copy of `plan-checkpoints` with its checks in the Skill Card
   (`examples/skills/plan-checkpoints-revised/`), its plan, and the recording of its last live run

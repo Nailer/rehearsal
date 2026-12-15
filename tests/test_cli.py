@@ -19,6 +19,7 @@ def test_a_bad_plan_gets_one_clear_line_not_a_traceback(tmp_path) -> None:
     out = runner.invoke(app, ["run", str(bad), "--stub"])
     assert out.exit_code == 2 and "Traceback" not in out.output
     assert "the plan is not valid" in out.output and "expect" in out.output
+    assert len(out.output.strip().splitlines()) == 1   # not hard-wrapped, whatever the terminal width
 
 
 def _report(tmp_path: Path, skill_md: Path, **over) -> str:
