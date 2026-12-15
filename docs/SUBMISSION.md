@@ -11,7 +11,7 @@ after the owner's go.
 - [x] Live rehearsals with a real model: six runs on Cerebras `gpt-oss-120b`; two recordings in `examples/recordings/` replay to the same result
 - [x] Demo video, 3 minutes: [watch](https://cdn.jsdelivr.net/gh/Nailer/rehearsal@8f101db/docs/demo/rehearsal-demo.mp4) · [file](https://github.com/Nailer/rehearsal/blob/main/docs/demo/rehearsal-demo.mp4)
 - [x] Issues filed upstream for the new findings: [#1184](https://github.com/openminion/openminion/issues/1184), [#1185](https://github.com/openminion/openminion/issues/1185), [#1186](https://github.com/openminion/openminion/issues/1186), [#1187](https://github.com/openminion/openminion/issues/1187), plus live numbers on [#719](https://github.com/openminion/openminion/issues/719#issuecomment-7735757067) and evidence on [#1170](https://github.com/openminion/openminion/issues/1170#issuecomment-7735945594) (15 Dec, as Nailer)
-- [ ] PR to `cortensor/community-projects` adding `apps/rehearsal/`
+- [x] PR to `cortensor/community-projects` adding `apps/rehearsal/`: [#213](https://github.com/cortensor/community-projects/pull/213) (16 Dec)
 - [ ] DoraHacks BUIDL submitted (deadline: 18 Dec 2026, Pacific time)
 - [x] AI assistance disclosed (README, "How this was built")
 
@@ -91,4 +91,4 @@ recordings.
 
 Built with AI assistance (Claude Code), disclosed in the README.
 
-Links: repo https://github.com/Nailer/rehearsal · demo video https://cdn.jsdelivr.net/gh/Nailer/rehearsal@8f101db/docs/demo/rehearsal-demo.mp4 · community-projects PR TODO-pr-url
+Links: repo https://github.com/Nailer/rehearsal · demo video https://cdn.jsdelivr.net/gh/Nailer/rehearsal@8f101db/docs/demo/rehearsal-demo.mp4 · community-projects PR https://github.com/cortensor/community-projects/pull/213
