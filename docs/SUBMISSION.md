@@ -38,18 +38,20 @@ it (graded by a typed `Agent[str, JudgeReport]`). Every model call is recorded f
 
 ## Headline findings
 - **The model gets ~120 tokens of a selected skill.** OpenMinion stores the whole recipe, but in a plain SDK turn
-  the model receives a block of about 120 tokens, then `[truncated]` (`skills_tokens=120`). 21 of the 23
-  example skills OpenMinion ships are cut off, and none of their 55 checks arrives word for word. Filed as
-  openminion#1184.
+  the model receives a block of about 120 tokens, then `[truncated]` (`skills_tokens=120`). 21 of 23 skills
+  in OpenMinion's repo (its 22 examples and one docs skill) are cut off, and none of their 55 checks arrives
+  word for word. Filed as openminion#1184; an OpenMinion team member confirmed the cut and found a second
+  cause (the plan phase leaves the checks out by design).
 - **Following that advice helps only so far.** A revised copy with its checks in the Skill Card got all three to
   the model; checks passed rose from 22% to 58%, but the plans still ignored "2-5 checkpoints", so it still FAILs
   and `rehearse admit` refuses it. We did not lower the pass mark or change the judge.
 - **OpenMinion swapped 12 of 48 live answers for a canned "please restate the task" reply** while reporting the
   turn as completed (known: #719, #895; our numbers added), and **showed 3 users the model's raw tool-call JSON**
   (new). Rehearsal flags both and grades what the model wrote.
-- `skill test` says "passed" for 21 example skills that fail its own portable-format check, and the picker never
-  sees `description` or `when_to_use` (filed as #1185, #1186; plus #1187 to name the selected skill in the result).
-  Details and reproduction steps: `docs/FINDINGS.md`.
+- `skill test` says "passed" by default for 21 skills that fail its own portable-format check (by design, the
+  maintainers say; they treat the output as unclear), and the picker is not shown front-matter `when_to_use`
+  (filed as #1185, #1186; plus #1187 to name the selected skill in the result). All four were triaged by the
+  OpenMinion team as `maintainer-investigation`. Details, their replies and reproduction steps: `docs/FINDINGS.md`.
 
 ## Hackathon #5 checklist
 - [x] Starred & forked `openminion/openminion`
@@ -82,12 +84,12 @@ It prints a scorecard, keeps a recording anyone can replay with no key, and swit
 passing report as its verification evidence. A free check (`rehearse check`) needs no key at all.
 
 What it found on `openminion==0.1.26`: the model receives only ~120 tokens of a selected skill, so steps after
-the first and the Checks section never arrive (21 of the 23 example skills OpenMinion ships are cut off). In six
+the first and the Checks section never arrive (21 of 23 skills in OpenMinion's repo are cut off). In six
 live runs on Cerebras `gpt-oss-120b` (48 turns), OpenMinion swapped 12 answers for a canned reply while reporting
 success, and showed 3 users the model's raw tool-call JSON. We then followed our own advice: a revised skill got
 all its checks to the model and passed 58% of them, up from 22%, but still failed, and Rehearsal refused to admit
-it. Four findings are filed upstream (openminion#1184–#1187), all with reproduction steps and replayable
-recordings.
+it. Four findings are filed upstream (openminion#1184–#1187), with reproduction steps and replayable
+recordings; an OpenMinion team member triaged all four, confirming the 120-token cut.
 
 Built with AI assistance (Claude Code), disclosed in the README.
 
