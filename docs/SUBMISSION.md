@@ -9,7 +9,7 @@ after the owner's go.
 - [x] Starred and forked `openminion/openminion` (Nailer)
 - [ ] Followed `openminion` and `cortensor` on GitHub and X (owner's accounts; the CLI token cannot follow)
 - [x] Live rehearsals with a real model: six runs on Cerebras `gpt-oss-120b`; two recordings in `examples/recordings/` replay to the same result
-- [x] Demo video, 3 minutes: [docs/demo/rehearsal-demo.mp4](https://github.com/Nailer/rehearsal/blob/main/docs/demo/rehearsal-demo.mp4)
+- [x] Demo video, 3 minutes: [watch](https://cdn.jsdelivr.net/gh/Nailer/rehearsal@8f101db/docs/demo/rehearsal-demo.mp4) · [file](https://github.com/Nailer/rehearsal/blob/main/docs/demo/rehearsal-demo.mp4)
 - [x] Issues filed upstream for the new findings: [#1184](https://github.com/openminion/openminion/issues/1184), [#1185](https://github.com/openminion/openminion/issues/1185), [#1186](https://github.com/openminion/openminion/issues/1186), [#1187](https://github.com/openminion/openminion/issues/1187), plus live numbers on [#719](https://github.com/openminion/openminion/issues/719#issuecomment-7735757067) and evidence on [#1170](https://github.com/openminion/openminion/issues/1170#issuecomment-7735945594) (15 Dec, as Nailer)
 - [ ] PR to `cortensor/community-projects` adding `apps/rehearsal/`
 - [ ] DoraHacks BUIDL submitted (deadline: 18 Dec 2026, Pacific time)
@@ -30,7 +30,7 @@ it (graded by a typed `Agent[str, JudgeReport]`). Every model call is recorded f
 `rehearse admit` switches a skill on only with a passing report as its verification evidence.
 
 - **Public repo:** https://github.com/Nailer/rehearsal
-- **Demo video (3 min):** https://github.com/Nailer/rehearsal/blob/main/docs/demo/rehearsal-demo.mp4
+- **Demo video (3 min):** https://cdn.jsdelivr.net/gh/Nailer/rehearsal@8f101db/docs/demo/rehearsal-demo.mp4 (plays in the browser; the file is `docs/demo/rehearsal-demo.mp4` in the repo)
 - **OpenMinion SDK:** `openminion==0.1.26` (Python 3.11+; built and tested on 3.12, macOS; CI on Linux)
 - **Tests:** 49 (`pytest`), 6 of them through the real OpenMinion runtime, including replays of both saved live runs
 - **Live runs:** Cerebras `gpt-oss-120b`, six rehearsals of 8 practice requests (48 turns). Two recordings are in
@@ -91,4 +91,4 @@ recordings.
 
 Built with AI assistance (Claude Code), disclosed in the README.
 
-Links: repo https://github.com/Nailer/rehearsal · demo video https://github.com/Nailer/rehearsal/blob/main/docs/demo/rehearsal-demo.mp4 · community-projects PR TODO-pr-url
+Links: repo https://github.com/Nailer/rehearsal · demo video https://cdn.jsdelivr.net/gh/Nailer/rehearsal@8f101db/docs/demo/rehearsal-demo.mp4 · community-projects PR TODO-pr-url
