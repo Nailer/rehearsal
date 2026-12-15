@@ -17,7 +17,7 @@ with the passing report attached as evidence.
 
 Built for Cortensor Hackathon #5 on `openminion==0.1.26`. MIT licensed.
 
-**Demo video (3 min, no sound):** [watch it in the browser](https://cdn.jsdelivr.net/gh/Nailer/rehearsal@8f101db/docs/demo/rehearsal-demo.mp4) (served from this repo by the
+**Demo video (3 min, no sound):** [watch it in the browser](https://cdn.jsdelivr.net/gh/Nailer/rehearsal@2ec86b7/docs/demo/rehearsal-demo.mp4) (served from this repo by the
 jsDelivr CDN; the file is [docs/demo/rehearsal-demo.mp4](https://github.com/Nailer/rehearsal/blob/main/docs/demo/rehearsal-demo.mp4)). Real terminal recordings of a free
 check, a replayed live run, a live run of our revised skill and `admit` refusing it, with captions added
 afterwards. [docs/DEMO.md](docs/DEMO.md) says how it was made.
