@@ -11,6 +11,7 @@ from typing import Optional
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from . import __version__
 
@@ -20,9 +21,36 @@ app = typer.Typer(add_completion=False, no_args_is_help=True, rich_markup_mode="
 console = Console()
 err = Console(stderr=True)
 
+EXIT_CODES = {"PASS": 0, "FAIL": 1, "INCONCLUSIVE": 3}   # 2 is a usage or input error
+
 
 def _progress(msg: str) -> None:
-    err.print(f"[dim]· {msg}[/]")
+    err.print(f"[dim]· {escape(msg)}[/]")
+
+
+def _fail(msg: str, code: int = 2) -> None:
+    err.print(f"[red]{escape(msg)}[/]")
+    raise typer.Exit(code)
+
+
+def _input_errors() -> tuple[type[BaseException], ...]:
+    """Mistakes in a plan, a skill path or a workspace step: shown as one line, not a traceback."""
+    import yaml
+    from pydantic import ValidationError
+
+    from .runner import PlanError
+    from .workspace import WorkspaceError
+
+    return (PlanError, ValidationError, yaml.YAMLError, FileNotFoundError, NotADirectoryError, WorkspaceError)
+
+
+def _explain(exc: BaseException) -> str:
+    from pydantic import ValidationError
+
+    if isinstance(exc, ValidationError):
+        problems = "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors())
+        return f"the plan is not valid: {problems}"
+    return str(exc)
 
 
 def _version(value: bool) -> None:
@@ -49,8 +77,7 @@ def _target(provider: str, model: Optional[str], base_url: Optional[str], pace: 
             _progress(f"{provider}: {note}")
         return target
     except ValueError as exc:
-        err.print(f"[red]{exc}[/]")
-        raise typer.Exit(2)
+        _fail(str(exc))
 
 
 def _sha256(path: Path) -> str:
@@ -73,12 +100,12 @@ def ping(
 
     t = _target(provider, model, base_url, pace)
     results = run_ping(t, shapes=shapes, progress=_progress)
-    table = Table(title=f"{t.provider} · {t.model}")
+    table = Table(title=escape(f"{t.provider} · {t.model}"))
     for col in ("request", "status", "model seconds", "prompt tokens", "result"):
         table.add_column(col)
     for r in results:
-        table.add_row(r.kind, "[green]200[/]" if r.ok else f"[red]{r.status}[/]", f"{r.seconds:.1f}",
-                      f"{r.prompt_tokens:,}" if r.prompt_tokens is not None else "—", r.detail)
+        table.add_row(escape(r.kind), "[green]200[/]" if r.ok else f"[red]{r.status}[/]", f"{r.seconds:.1f}",
+                      f"{r.prompt_tokens:,}" if r.prompt_tokens is not None else "—", escape(r.detail))
     console.print(table)
     ok = bool(results) and all(r.ok for r in results)
     console.print("[green]ready to rehearse[/]" if ok else "[red]fix the first failing row, then ping again[/]")
@@ -96,11 +123,15 @@ def check(
     from .report import markdown_check, render_check
     from .runner import check_skills
 
-    report = check_skills([str(s) for s in skills], out_dir=out_dir, progress=_progress)
+    try:
+        report = check_skills([str(s) for s in skills], out_dir=out_dir, progress=_progress)
+    except _input_errors() as exc:
+        _fail(_explain(exc))
     render_check(report, console)
     if markdown:
+        markdown.parent.mkdir(parents=True, exist_ok=True)
         markdown.write_text(markdown_check(report), encoding="utf-8")
-        console.print(f"markdown: {markdown}")
+        console.print(f"markdown: {escape(str(markdown))}")
     if any(k.error and not k.load for k in report.skills):
         raise typer.Exit(1)
 
@@ -123,11 +154,13 @@ def init(
     from .casefile import Case, Plan, dump_plan
     from .skillfile import load_skill
 
-    doc = load_skill(skill)
+    try:
+        doc = load_skill(skill)
+    except _input_errors() as exc:
+        _fail(_explain(exc))
     out = out or doc.folder / "rehearsal.yaml"
     if out.exists() and not force:
-        err.print(f"[red]{out} already exists (use --force to overwrite)[/]")
-        raise typer.Exit(2)
+        _fail(f"{out} already exists (use --force to overwrite)")
     rel_skill = os.path.relpath(doc.folder.resolve(), out.parent.resolve())
     if rel_skill.count("..") > 2:  # far apart: an absolute path is easier to read
         rel_skill = str(doc.folder.resolve())
@@ -149,12 +182,15 @@ def init(
         url = recorder.start()
         try:
             with tempfile.TemporaryDirectory(prefix="rehearsal-init-") as tmp:
-                ws = Workspace(tmp)
-                ws.activate()
-                ws.configure(base_url=url, model=model_id)
-                _progress(f"drafting {use}+{skip} requests with {model_id}")
-                drafted = draft_cases(str(ws.config_path), title=doc.title, description=doc.description,
-                                      triggers=doc.triggers, n_use=use, n_skip=skip, timeout=240)
+                ws = Workspace(tmp, local_key=recorder.local_key)
+                try:
+                    ws.activate()
+                    ws.configure(base_url=url, model=model_id)
+                    _progress(f"drafting {use}+{skip} requests with {model_id}")
+                    drafted = draft_cases(str(ws.config_path), title=doc.title, description=doc.description,
+                                          triggers=doc.triggers, n_use=use, n_skip=skip, timeout=240)
+                finally:
+                    ws.close()
         finally:
             recorder.stop()
         seen: set[str] = set()
@@ -180,26 +216,32 @@ def init(
 
 
 # ---------------------------------------------------------------------------------------------
-def _finish(report, markdown: Optional[Path]) -> None:
+def _finish(report, markdown: Optional[Path], *, replaying: bool = False) -> None:
     from .report import markdown_rehearsal, render_rehearsal
 
     render_rehearsal(report, console)
     md = markdown_rehearsal(report)
     Path(report.run_dir, "report.md").write_text(md, encoding="utf-8")
     if markdown:
+        markdown.parent.mkdir(parents=True, exist_ok=True)
         markdown.write_text(md, encoding="utf-8")
-        console.print(f"markdown: {markdown}")
-    raise typer.Exit(0 if report.verdict == "PASS" else 1)
+        console.print(f"markdown: {escape(str(markdown))}")
+    if replaying and report.replay_matches is not None:
+        # A replay answers "is this still the recorded result?", so that is its exit code, whatever the verdict.
+        raise typer.Exit(0 if report.replay_matches else 1)
+    raise typer.Exit(EXIT_CODES.get(report.verdict, 1))
 
 
 def _guard_placeholders(plan_path: Path) -> None:
     from .casefile import load_plan
 
-    plan, _ = load_plan(plan_path)
+    try:
+        plan, _ = load_plan(plan_path)
+    except _input_errors() as exc:
+        _fail(f"{plan_path}: {_explain(exc)}")
     todo = [c.id for c in plan.cases if c.request.strip().startswith("<")]
     if todo:
-        err.print(f"[red]fill in the placeholder requests first: {', '.join(todo)}[/]")
-        raise typer.Exit(2)
+        _fail(f"fill in the placeholder requests first: {', '.join(todo)}")
 
 
 @app.command()
@@ -213,15 +255,19 @@ def run(
     markdown: Optional[Path] = typer.Option(None, help="Also write the markdown report here."),
     out_dir: Path = typer.Option(Path(".rehearsal/runs"), help="Where run folders go."),
 ) -> None:
-    """Rehearse a skill against a real model, record every call, grade the answers, print a scorecard."""
+    """Rehearse a skill against a real model, record every call, grade the answers, print a scorecard.
+    Exit code: 0 PASS, 1 FAIL, 3 INCONCLUSIVE (some results could not be read, and they decide it)."""
     from .runner import rehearse
     from .stub import StubModel
 
     _guard_placeholders(plan)
-    if stub:
-        report = rehearse(plan, stub=StubModel(), out_dir=out_dir, progress=_progress)
-    else:
-        report = rehearse(plan, target=_target(provider, model, base_url, pace), out_dir=out_dir, progress=_progress)
+    try:
+        if stub:
+            report = rehearse(plan, stub=StubModel(), out_dir=out_dir, progress=_progress)
+        else:
+            report = rehearse(plan, target=_target(provider, model, base_url, pace), out_dir=out_dir, progress=_progress)
+    except _input_errors() as exc:
+        _fail(_explain(exc))
     _finish(report, markdown)
 
 
@@ -232,11 +278,16 @@ def replay(
     markdown: Optional[Path] = typer.Option(None, help="Also write the markdown report here."),
     out_dir: Path = typer.Option(Path(".rehearsal/runs"), help="Where run folders go."),
 ) -> None:
-    """Re-run a rehearsal from a recording: no key, no network, same answers."""
+    """Re-run a rehearsal from a recording: no key, no network, same answers.
+    Exit code: 0 when it reproduces the recorded result, 1 when it does not (whatever the verdict)."""
     from .runner import rehearse
 
-    report = rehearse(plan, replay=recording, out_dir=out_dir, progress=_progress)
-    _finish(report, markdown)
+    _guard_placeholders(plan)
+    try:
+        report = rehearse(plan, replay=recording, out_dir=out_dir, progress=_progress)
+    except (*_input_errors(), ValueError) as exc:
+        _fail(_explain(exc))
+    _finish(report, markdown, replaying=True)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -248,32 +299,38 @@ def admit(
     """Switch the skill on in your own OpenMinion, with the passing rehearsal as the evidence."""
     from .workspace import _openminion_cli, _parse_json
 
-    data = json.loads(report_path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        _fail(f"cannot read {report_path} as a Rehearsal report: {exc}")
     if data.get("verdict") != "PASS":
-        err.print(f"[red]this rehearsal did not pass ({'; '.join(data.get('reasons') or [])}); not admitting[/]")
-        raise typer.Exit(1)
+        _fail(f"this rehearsal did not pass ({'; '.join(data.get('reasons') or [])}); not admitting", 1)
     if data.get("mode") == "stub":
-        err.print("[red]stub-model rehearsals prove nothing about a real model; run `rehearse run` with a provider[/]")
-        raise typer.Exit(1)
+        _fail("stub-model rehearsals prove nothing about a real model; run `rehearse run` with a provider", 1)
+    if data.get("mode") == "replay" and not (data.get("replay_matches") and data.get("inputs_verified")):
+        _fail("a replay only counts as evidence when it reproduced its recording and the recording was made with "
+              "this exact skill and plan; rehearse it live (`rehearse run`) or replay a matching recording", 1)
     skill_md = Path(data["skill_path"])
+    if not skill_md.is_file():
+        _fail(f"the rehearsed skill file is not at {skill_md} any more; rehearse it again from where it is now", 1)
     if data.get("skill_sha256") and _sha256(skill_md) != data["skill_sha256"]:
-        err.print(f"[red]{skill_md} changed since it was rehearsed; rehearse it again first[/]")
-        raise typer.Exit(1)
+        _fail(f"{skill_md} changed since it was rehearsed; rehearse it again first", 1)
     skill_id = data["skill_id"]
     score = data.get("score") or {}
     home = os.environ.get("OPENMINION_HOME", "~ (default)")
     if not yes and not typer.confirm(f"Admit `{skill_id}` into your OpenMinion at {home}?"):
         raise typer.Exit(1)
 
-    def om(*args: str) -> dict:
+    def om(*args: str, quiet: bool = False) -> dict:
         proc = subprocess.run([*_openminion_cli(), *args], capture_output=True, text=True)
         if proc.returncode != 0:
-            err.print(f"[red]openminion {' '.join(args[:2])} failed: {(proc.stderr or proc.stdout)[-800:]}[/]")
+            if not quiet:
+                err.print(f"[red]openminion {' '.join(args[:2])} failed: {escape((proc.stderr or proc.stdout)[-800:])}[/]")
             raise typer.Exit(2)
         return _parse_json(proc.stdout)
 
-    try:
-        active = om("skill", "show", skill_id).get("skill") or {}
+    try:  # not found is the normal case for a first admission, so say nothing about it
+        active = om("skill", "show", skill_id, quiet=True).get("skill") or {}
         active_hash = active.get("version_hash") if active.get("status") in {"verified", "blessed"} else None
     except typer.Exit:
         active_hash = None
@@ -284,8 +341,8 @@ def admit(
                 "--expected-active-version-hash", active_hash or "none", "--target-status", "verified",
                 "--reason", "passed a Rehearsal dress rehearsal", "--verification-check", check,
                 "--verification-result", "passed", "--verification-evidence-ref", report_path.resolve().as_uri())
-    console.print(f"[green]admitted[/] `{skill_id}` (version {str(result.get('active_version_hash'))[:12]}…) "
-                  f"with evidence {report_path}")
+    console.print(f"[green]admitted[/] `{escape(skill_id)}` (version {str(result.get('active_version_hash'))[:12]}…) "
+                  f"with evidence {escape(str(report_path))}")
 
 
 if __name__ == "__main__":

@@ -20,15 +20,20 @@ SNIPPET_HEADER = "[SKILL SNIPPET]"
 TRUNCATION_MARK = "[truncated]"
 
 
-def request_text(body: dict[str, Any]) -> str:
-    parts: list[str] = []
+def request_messages(body: dict[str, Any]) -> list[str]:
+    """The text of each message in a model request, one string per message."""
+    out: list[str] = []
     for m in body.get("messages") or []:
         c = m.get("content")
         if isinstance(c, str):
-            parts.append(c)
+            out.append(c)
         elif isinstance(c, list):
-            parts.extend(str(p.get("text", "")) for p in c if isinstance(p, dict))
-    return "\n".join(parts)
+            out.append("\n".join(str(p.get("text", "")) for p in c if isinstance(p, dict)))
+    return out
+
+
+def request_text(body: dict[str, Any]) -> str:
+    return "\n".join(request_messages(body))
 
 
 def response_text(payload: Any) -> str:
@@ -153,13 +158,42 @@ def _offers_respond(body: dict[str, Any]) -> bool:
     return any(((t or {}).get("function") or {}).get("name") == "respond" for t in body.get("tools") or [])
 
 
-def _snippet_block(text: str) -> str | None:
-    i = text.find(SNIPPET_HEADER)
-    if i < 0:
-        return None
-    rest = text[i + len(SNIPPET_HEADER):]
-    nxt = re.search(r"\n\[[A-Z][A-Z \-]+\]\s*\n", rest)
-    return rest[: nxt.start()] if nxt else rest
+# Where a skill block ends inside its message: the next `[SECTION]` header, or the retry instruction OpenMinion
+# appends to the system message after an invalid reply (modules/brain/retry.py), which has no header.
+_BLOCK_END = re.compile(r"\n\[[A-Z][A-Z \-]+\]\s*\n|\n+(?=Your previous unified entry response was invalid)")
+_FIT_MARK = "\n...[truncated]"  # OpenMinion's section fitter ends a cut section with this (context/pack/budgeting.py)
+
+
+def _snippet_blocks(text: str) -> list[str]:
+    """Every `[SKILL SNIPPET]` block in a prompt (one per selected skill), each up to the next `[SECTION]`, the
+    section fitter's cut mark, or OpenMinion's retry instruction, whichever comes first."""
+    blocks = []
+    for m in re.finditer(re.escape(SNIPPET_HEADER), text):
+        rest = text[m.end():]
+        nxt = _BLOCK_END.search(rest)
+        block = rest[: nxt.start()] if nxt else rest
+        cut = block.find(_FIT_MARK)
+        blocks.append(block[: cut + len(_FIT_MARK)] if cut >= 0 else block)
+    return blocks
+
+
+def is_skill_block(block: str, skill_id: str) -> bool:
+    """Is this snippet block the given skill's? OpenMinion writes a `Skill ID: <id>` line; otherwise match the
+    id as a whole word, so skill `notes` is not mistaken for its neighbour `release-notes`."""
+    sid = re.escape(skill_id)
+    if re.search(r"^\s*Skill ID:\s*\S", block, re.M | re.I):
+        return bool(re.search(rf"^\s*Skill ID:\s*{sid}\s*$", block, re.M | re.I))
+    return bool(re.search(rf"(?<![\w-]){sid}(?![\w-])", block, re.I))
+
+
+def _snippet_block(text: str, skill_id: str) -> str | None:
+    return next((b for b in _snippet_blocks(text) if is_skill_block(b, skill_id)), None)
+
+
+def skill_block(body: dict[str, Any], skill_id: str) -> str | None:
+    """The skill's block as the model received it. Searched message by message, so the block ends where its
+    message ends: the user's request and the conversation after it are not part of the skill."""
+    return next((b for msg in request_messages(body) if (b := _snippet_block(msg, skill_id)) is not None), None)
 
 
 def picker_sees(skill: SkillDoc, view: str) -> dict[str, bool | None]:
@@ -296,8 +330,8 @@ def observe(exchanges: list[dict[str, Any]], skill: SkillDoc, skill_id: str) -> 
             obs.model_answer = answer if isinstance(answer, str) else None
             obs.model_note = _task_update_note(calls[-1]) if calls else None
 
-        block = _snippet_block(text)
-        if block is not None and skill_id.lower() in block.lower():
+        block = skill_block(body, skill_id)
+        if block is not None:
             obs.snippet_seen = True
             if best_snippet is None or len(block) > len(best_snippet):
                 best_snippet = block

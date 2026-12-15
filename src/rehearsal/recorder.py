@@ -5,14 +5,16 @@ OpenAI-compatible provider and keeps a copy; in replay mode it answers from an e
 Either way Rehearsal sees exactly what the agent sent and what came back, which the OpenMinion SDK
 does not expose (it reports that a skill choice happened, not which skill was chosen).
 
-The real API key never enters OpenMinion's config or the recording: OpenMinion gets a local dummy key,
-and the Authorization header is added here, on the way out.
+The real API key never enters OpenMinion's config or the recording: OpenMinion gets a random per-run
+local key, and the real Authorization header is added here, on the way out. In live mode a request
+without that local key is refused, so no other program on the machine can spend the real key.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import secrets
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -67,13 +69,17 @@ class Recorder:
         max_attempts: int = 8,
         pace_seconds: float = 0.0,
         budget_seconds: float = 200.0,
+        local_key: str | None = None,
     ) -> None:
         """`budget_seconds`: the longest one forwarded call may take, pacing and retries included. It stays
         below OpenMinion's request timeout (workspace.REQUEST_TIMEOUT_SECONDS), so a provider's error is
-        handed back instead of OpenMinion giving up and re-sending while the recorder still retries."""
+        handed back instead of OpenMinion giving up and re-sending while the recorder still retries.
+        `local_key`: what OpenMinion must send as its API key (give it to the Workspace); random by default."""
         if replay is None and responder is None and not upstream_base_url:
             raise ValueError("live mode needs an upstream base URL")
         self.upstream = (upstream_base_url or "").rstrip("/")
+        self.local_key = local_key or secrets.token_urlsafe(24)
+        self.replay_mismatches = 0   # replay: calls answered by position because no recorded call of that kind was left
         self._api_key = api_key or ""
         self._headers = dict(extra_headers or {})
         self._responder = responder
@@ -162,12 +168,16 @@ class Recorder:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         ordered = sorted((aliases or {}).items(), key=lambda kv: -len(kv[0]))
+        # A path appears in the JSON as JSON writes it (backslashes doubled), so scrub that form too; and keep
+        # non-ASCII as is, or a user name like "José" would hide behind é escapes and slip through.
+        forms = [(form, placeholder) for real, placeholder in ordered
+                 for form in dict.fromkeys((real, json.dumps(real, ensure_ascii=False)[1:-1]))]
         with path.open("w", encoding="utf-8") as f:
             f.write(json.dumps({"rehearsal_recording": RECORDING_VERSION, "meta": meta or {}}) + "\n")
             for ex in self.exchanges:
-                line = json.dumps(ex)
-                for real, placeholder in ordered:
-                    line = line.replace(real, placeholder)
+                line = json.dumps(ex, ensure_ascii=False)
+                for form, placeholder in forms:
+                    line = line.replace(form, placeholder)
                 f.write(line + "\n")
 
     @staticmethod
@@ -193,6 +203,10 @@ class Recorder:
 
     def _handle(self, h: BaseHTTPRequestHandler, raw: bytes | None) -> None:
         path = h.path
+        if self.mode == "live" and not secrets.compare_digest(h.headers.get("Authorization") or "",
+                                                               f"Bearer {self.local_key}"):
+            self._reply(h, 401, {"error": {"message": "rehearsal recorder: wrong or missing local key"}})
+            return
         if raw is None:  # GET (model list, health)
             if self.mode != "live":
                 self._reply(h, 200, {"object": "list", "data": [{"id": "replay", "object": "model"}]})
@@ -244,6 +258,7 @@ class Recorder:
             pick = next((i for i, ex in enumerate(pool) if ex.get("signature") == sig), None)
             if pick is None and pool:
                 pick = 0
+                self.replay_mismatches += 1
             if pick is None:
                 return 409, {"error": {"message": f"rehearsal replay: no recorded response left for lane {lane!r}"}}, 0
             ex = pool.pop(pick)

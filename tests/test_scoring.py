@@ -22,7 +22,8 @@ def test_same_answer_spots_a_canned_reply() -> None:
     assert same_answer(plan, "  " + plan.replace(" ", "\n", 3))   # whitespace does not matter
     assert same_answer("Nairobi", "Nairobi")
     assert not same_answer(plan, CANNED)
-    assert same_answer(plan, "")                                    # nothing shown: an error, not a swap
+    assert not same_answer(plan, "")                                # the model answered, the user saw nothing
+    assert same_answer("", CANNED)                                  # no model answer to compare: nothing to say
 
 
 def test_failed_checks_that_never_reached_the_model() -> None:
@@ -59,3 +60,40 @@ def test_runtime_problems_are_warnings_not_the_skills_fault() -> None:
     assert warnings[0].startswith("OpenMinion replaced 1 of 2 answers with a canned reply")
     assert "had no objective" in warnings[0] and "#719" in warnings[0]
     assert "~146 tokens" in warnings[1]
+
+
+def _plan(cases) -> Plan:
+    return Plan(skill="SKILL.md", cases=[Case(id=c.id, request="r", expect=c.expect) for c in cases])
+
+
+def test_unreadable_picks_cannot_pass_a_skill() -> None:
+    # 1 right pick and 7 the picker reply could not be read: before 0.1.1 this was "100% accuracy, PASS".
+    cases = [_case(id="a", expect="skip", picked=False, trigger_ok=True, checks=None)]
+    cases += [_case(id=f"u{i}", picked=None, trigger_ok=None, checks=None) for i in range(7)]
+    score = _score(cases, 0, CHECKS)
+    verdict, reasons, _ = _verdict(score, _plan(cases), CHECKS, cases)
+    assert verdict == "INCONCLUSIVE" and "7 pick(s) could not be read" in reasons[0]
+
+
+def test_a_provider_error_is_unknown_not_a_failed_skill() -> None:
+    good = [CheckVerdict(check=c, passed=True, evidence="") for c in CHECKS]
+    cases = [_case(id="a", checks=good), _case(id="b", checks=good),
+             _case(id="c", actor_error="provider error 429: rate limited", checks=None)]
+    score = _score(cases, 0, CHECKS)
+    verdict, reasons, _ = _verdict(score, _plan(cases), CHECKS, cases)
+    assert score.checks_unknown == 3
+    assert verdict == "INCONCLUSIVE" and any("ended in an error" in r for r in reasons)
+    # ...but a skill that fails even if every unknown went its way is a FAIL
+    bad = [CheckVerdict(check=c, passed=False, evidence="") for c in CHECKS]
+    cases = [_case(id="a", checks=bad), _case(id="b", checks=bad), cases[2]]
+    verdict, _, warnings = _verdict(_score(cases, 0, CHECKS), _plan(cases), CHECKS, cases)
+    assert verdict == "FAIL" and warnings[0].startswith("1 case(s) ended in an error")
+
+
+def test_spots_a_raw_tool_call_shown_as_the_answer() -> None:
+    from rehearsal.runner import raw_reply_shown
+
+    assert raw_reply_shown('{\n"answer": "Goal: redo onboarding...",\n"task_update": {"operation": "start"}\n}')
+    assert raw_reply_shown('rehearsal-actor:\n{"answer": "x"}')
+    assert not raw_reply_shown("Here is your plan:\n## Checkpoint 1: ...")
+    assert not raw_reply_shown('Use this config: {"answer": 42}')

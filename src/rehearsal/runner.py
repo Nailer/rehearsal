@@ -19,10 +19,18 @@ from .casefile import Plan, load_plan
 from .observe import coverage, observe, picker_sees, reply_texts
 from .providers import Target
 from .recorder import Recorder
-from .skillfile import SkillDoc, approx_tokens, load_skill, normalize
+from .skillfile import SkillDoc, approx_tokens, load_skill, normalize, shown_path
 from .workspace import Workspace
 
 Progress = Callable[[str], None]
+
+# Rehearsal recognises the skill picker and the skill block by this OpenMinion version's prompt wording.
+TESTED_OPENMINION = "0.1.26"
+
+
+class PlanError(ValueError):
+    """A rehearsal plan that cannot be run as written (the message says what to change)."""
+
 
 _WARNING_WORDS = {
     "unknown_front_matter_key": "front-matter key `{x}` is not read by OpenMinion, so it is ignored",
@@ -116,6 +124,7 @@ class CaseResult(BaseModel):
     seconds: float
     snippet_tokens: int = 0
     answer_replaced: bool = False         # OpenMinion showed something other than what the model wrote
+    answer_raw: bool = False              # OpenMinion showed the model's raw tool-call JSON as the answer
     model_answer: str | None = None       # what the model wrote, kept only when it was replaced
     replaced_because: str | None = None
     checks_unseen: list[str] = Field(default_factory=list)  # failed checks whose words never reached the model
@@ -145,9 +154,11 @@ class Score(BaseModel):
     judge_tokens: int
     errors: int
     answers_replaced: int = 0
+    answers_raw: int = 0                  # answers shown to the user as the model's raw tool-call JSON
     checks_failed_unseen: int = 0
     snippet_tokens: int = 0
     other_words_avg: float | None = None  # recipe parts not delivered verbatim whose words did arrive
+    checks_unknown: int = 0               # checks that should have been graded but could not be (errors)
 
 
 class Report(BaseModel):
@@ -178,11 +189,26 @@ class Report(BaseModel):
     recording: str | None = None
     replay_matches: bool | None = None    # replay mode: same result as the recorded run?
     replay_differences: list[str] = Field(default_factory=list)
+    inputs_sha256: str = ""               # fingerprint of the skill, neighbours, practice requests and checks
+    inputs_verified: bool | None = None   # replay mode: the recording was made with these exact inputs
+    replay_notes: list[str] = Field(default_factory=list)
+
+
+def inputs_digest(skill: SkillDoc, neighbors: list[SkillDoc], plan: Plan, checks: list[str]) -> str:
+    """What a recording is only valid for: a replay with a different skill file, neighbour, request or check
+    would answer new prompts with old replies, so recordings carry this and replays compare it."""
+    payload = {
+        "skill": hashlib.sha256(skill.path.read_bytes()).hexdigest(),
+        "neighbors": sorted(hashlib.sha256(n.path.read_bytes()).hexdigest() for n in neighbors),
+        "cases": [[c.id, c.request, c.expect] for c in plan.cases],
+        "checks": list(checks),
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 # What a replay must reproduce exactly (timings and paths may differ).
 _RESULT_FIELDS = ("hits", "misses", "false_alarms", "correct_skips", "truncated_cases",
-                  "checks_passed", "checks_total", "answers_replaced", "errors")
+                  "checks_passed", "checks_total", "answers_replaced", "errors", "unknown_triggers", "checks_unknown")
 
 
 def _result(score: Score, verdict: str) -> dict[str, Any]:
@@ -207,11 +233,23 @@ def _judge_from_traffic(exchanges: list[dict[str, Any]]) -> JudgeReport | None:
 
 
 def same_answer(model_answer: str, shown: str) -> bool:
-    """Did the user see the model's own answer? OpenMinion may trim it or add a speaker prefix."""
+    """Did the user see the model's own answer? OpenMinion may trim it or add a speaker prefix. With no model
+    answer to compare there is nothing to say (True); a blank shown while the model answered is a swap."""
     a, b = " ".join(model_answer.split()), " ".join(shown.split())
-    if not a or not b:
+    if not a:
         return True
+    if not b:
+        return False
     return a[:80] in b or b[:80] in a
+
+
+_RAW_REPLY = re.compile(r'\A\s*(?:[^\n{]{0,40}\n)?\{\s*"answer"\s*:')
+
+
+def raw_reply_shown(shown: str) -> bool:
+    """Did the user see the model's raw tool-call JSON? That happens when the model writes its `respond` call
+    as plain text instead of calling the tool, and OpenMinion passes the text through as the answer."""
+    return bool(_RAW_REPLY.match(shown or ""))
 
 
 def _unseen_failures(verdicts: list[CheckVerdict] | None, skill_checks: list[str], reached: list[str]) -> list[str]:
@@ -224,7 +262,14 @@ def _unseen_failures(verdicts: list[CheckVerdict] | None, skill_checks: list[str
     return [v.check for v in verdicts or [] if not v.passed and key(v.check) in own and key(v.check) not in got]
 
 
-def _score(cases: list[CaseResult], judge_tokens: int) -> Score:
+def _unknown_checks(cases: list[CaseResult], checks: list[str]) -> int:
+    """Checks a should-use answer was due to be graded on but could not be: the pick could not be read, the
+    agent or the judge failed. Unknown is not failed, and not passed either."""
+    return sum(len(checks) for c in cases if c.expect == "use" and not c.checks and c.picked is not False
+               and (c.picked is None or c.actor_error or c.judge_error))
+
+
+def _score(cases: list[CaseResult], judge_tokens: int, checks: list[str] | None = None) -> Score:
     judged = [c for c in cases if c.trigger_ok is not None]
     hits = sum(1 for c in cases if c.expect == "use" and c.picked)
     misses = sum(1 for c in cases if c.expect == "use" and c.picked is False)
@@ -248,31 +293,68 @@ def _score(cases: list[CaseResult], judge_tokens: int) -> Score:
         judge_tokens=judge_tokens,
         errors=sum(1 for c in cases if c.actor_error or c.judge_error),
         answers_replaced=sum(1 for c in cases if c.answer_replaced),
+        answers_raw=sum(1 for c in cases if c.answer_raw),
         checks_failed_unseen=sum(len(c.checks_unseen) for c in cases),
         snippet_tokens=max((c.snippet_tokens for c in cases), default=0),
         other_words_avg=(sum(len(c.in_other_words) / max(1, len(c.delivered) + len(c.partial) + len(c.missing))
                              for c in seen) / len(seen)) if (seen := [c for c in cases if c.delivery_ratio is not None]) else None,
+        checks_unknown=_unknown_checks(cases, checks or []),
     )
 
 
 def _verdict(score: Score, plan: Plan, checks: list[str], cases: list[CaseResult]) -> tuple[str, list[str], list[str]]:
-    """PASS/FAIL is about the skill. Problems that belong to OpenMinion go in the warnings."""
-    reasons: list[str] = []
+    """PASS / FAIL / INCONCLUSIVE, about the skill. Problems that belong to OpenMinion go in the warnings.
+
+    Cases Rehearsal could not read (an unreadable pick, a provider error, a failed judge) are neither right nor
+    wrong: FAIL means the skill misses a threshold even if every unknown went its way, PASS means it meets
+    them even if every unknown went against it, and INCONCLUSIVE is the gap between the two."""
     t = plan.thresholds
-    if score.trigger_accuracy is None or score.trigger_accuracy < t.trigger_accuracy:
-        reasons.append(f"skill picked correctly in {score.trigger_accuracy or 0:.0%} of cases (needs {t.trigger_accuracy:.0%})")
-    if checks and score.checks_total == 0:
-        reasons.append("no answer was graded against the skill's checks (it was never picked for a should-use request)")
-    elif checks and (score.checks_pass_rate is None or score.checks_pass_rate < t.checks_pass_rate):
-        why = f"answers passed {score.checks_pass_rate or 0:.0%} of the skill's checks (needs {t.checks_pass_rate:.0%})"
-        failed = score.checks_total - score.checks_passed
-        if score.checks_failed_unseen:
-            why += f"; {score.checks_failed_unseen} of the {failed} failed checks never reached the model"
-        reasons.append(why)
-    if score.errors:
-        reasons.append(f"{score.errors} case(s) ended in an error")
+    n = len(cases)
+    right = score.hits + score.correct_skips
+    unknown_picks = score.unknown_triggers
+    unknown_checks = score.checks_unknown if checks else 0
+    graded = score.checks_total + unknown_checks
+
+    def misses(best: bool) -> list[str]:
+        out: list[str] = []
+        acc = (right + (unknown_picks if best else 0)) / n if n else 0.0
+        if acc < t.trigger_accuracy:
+            out.append(f"skill picked correctly in {right} of {n} cases ({right / n if n else 0:.0%}; "
+                       f"needs {t.trigger_accuracy:.0%})" + (f"; {unknown_picks} could not be read" if unknown_picks else ""))
+        if not checks:
+            return out
+        if graded == 0:
+            out.append("no answer was graded against the skill's checks (it was never picked for a should-use request)")
+            return out
+        rate = (score.checks_passed + (unknown_checks if best else 0)) / graded
+        if rate < t.checks_pass_rate:
+            if not best or not unknown_checks:
+                why = f"answers passed {score.checks_pass_rate or 0:.0%} of the skill's checks (needs {t.checks_pass_rate:.0%})"
+                failed = score.checks_total - score.checks_passed
+                if score.checks_failed_unseen:
+                    why += f"; {score.checks_failed_unseen} of the {failed} failed checks never reached the model"
+            else:
+                why = (f"answers passed {score.checks_passed} of {score.checks_total} graded checks; even if the "
+                       f"{unknown_checks} ungraded ones passed, that is {rate:.0%} (needs {t.checks_pass_rate:.0%})")
+            out.append(why)
+        return out
+
+    reasons = misses(best=True)
+    if reasons:
+        verdict = "FAIL"
+    elif worst := misses(best=False):
+        verdict = "INCONCLUSIVE"
+        unread = ([f"{unknown_picks} pick(s) could not be read"] if unknown_picks else []) + \
+                 ([f"{unknown_checks} check(s) could not be graded"] if unknown_checks else [])
+        reasons = [f"{' and '.join(unread)}, and the result depends on them: {'; '.join(worst)}"]
+        if score.errors:
+            reasons.append(f"{score.errors} case(s) ended in an error; run the rehearsal again")
+    else:
+        verdict = "PASS"
 
     warnings: list[str] = []
+    if score.errors and verdict != "INCONCLUSIVE":
+        warnings.append(f"{score.errors} case(s) ended in an error (provider, timeout or judge); their results are unknown.")
     replaced = [c for c in cases if c.answer_replaced]
     if replaced:
         shown = " ".join(replaced[0].answer.split())
@@ -281,11 +363,40 @@ def _verdict(score: Score, plan: Plan, checks: list[str], cases: list[CaseResult
             f"OpenMinion replaced {len(replaced)} of {len(cases)} answers with a canned reply "
             f"(\"{shown[:70]}{'…' if len(shown) > 70 else ''}\")" + (f"; {because}" if because else "")
             + ". That is an OpenMinion problem (issues #719, #895), not the skill; the judge graded what the model wrote.")
+    if score.answers_raw:
+        warnings.append(
+            f"OpenMinion showed {score.answers_raw} of {len(cases)} answers as the model's raw tool-call JSON: the "
+            "model wrote its `respond` call as text, and the user saw the JSON. The judge graded that text.")
     if score.truncated_cases:
         warnings.append(
             f"OpenMinion gave the model only ~{score.snippet_tokens} tokens of the skill and cut the rest. "
             "Put what the model must follow, the checks especially, at the very start of the skill.")
-    return ("PASS" if not reasons else "FAIL"), reasons, warnings
+    return verdict, reasons, warnings
+
+
+def _version_warnings() -> list[str]:
+    if openminion.__version__ == TESTED_OPENMINION:
+        return []
+    return [f"Rehearsal reads OpenMinion {TESTED_OPENMINION}'s prompts; this run used OpenMinion "
+            f"{openminion.__version__}. If picks show as unknown or the recipe as 0%, those prompts changed."]
+
+
+def _neighbors(skill: SkillDoc, neighbors: list[SkillDoc], progress: Progress) -> list[SkillDoc]:
+    """Drop a neighbour that is the skill itself or a repeat; refuse one that claims the skill's id (OpenMinion
+    would store it in the skill's place, and the rehearsal would test the wrong file)."""
+    seen = {skill.path.resolve()}
+    kept: list[SkillDoc] = []
+    for n in neighbors:
+        where = n.path.resolve()
+        if where in seen:
+            progress(f"neighbour {n.path} is the skill itself or is listed twice; skipped")
+            continue
+        if n.declared_id.lower() == skill.declared_id.lower():
+            raise PlanError(f"neighbour {n.path} declares the same skill id `{n.declared_id}` as the skill under test; "
+                            "give one of them another id")
+        seen.add(where)
+        kept.append(n)
+    return kept
 
 
 def rehearse(
@@ -299,10 +410,13 @@ def rehearse(
     judge_timeout: float = 600.0,
     progress: Progress = lambda _msg: None,
 ) -> Report:
+    if sum(x is not None for x in (target, replay, stub)) != 1:
+        raise ValueError("rehearse needs exactly one of: a live target, a recording to replay, or the stub model")
     plan, base = load_plan(plan_path)
     skill: SkillDoc = load_skill(base / plan.skill)
-    neighbors = [load_skill(base / n) for n in plan.neighbors]
+    neighbors = _neighbors(skill, [load_skill(base / n) for n in plan.neighbors], progress)
     checks = plan.checks or skill.checks
+    digest = inputs_digest(skill, neighbors, plan, checks)
 
     started = _dt.datetime.now(_dt.timezone.utc)
     run_id = started.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
@@ -311,27 +425,31 @@ def rehearse(
 
     replay_meta: dict[str, Any] = {}
     if stub is not None:
-        recorder = Recorder(responder=stub)
+        recorder = Recorder(responder=stub, local_key=ws.local_key)
         provider, model = "stub", "rehearsal-stub"
     elif replay is not None:
         restore = {"{REHEARSAL_SANDBOX}": str(ws.sandbox), "{REHEARSAL_WORKSPACE}": str(ws.root)}
         replay_meta, replay_exchanges = Recorder.load(replay, restore=restore)
-        recorder = Recorder(replay=replay_exchanges)
+        recorder = Recorder(replay=replay_exchanges, local_key=ws.local_key)
         provider, model = f"replay of {replay_meta.get('provider', '?')}", str(replay_meta.get("model") or "replay")
-    elif target is not None:
-        recorder = Recorder(upstream_base_url=target.base_url, api_key=target.api_key, pace_seconds=target.pace_seconds)
-        provider, model = target.provider, target.model
     else:
-        raise ValueError("rehearse needs a live target, a recording to replay, or the stub model")
+        assert target is not None
+        recorder = Recorder(upstream_base_url=target.base_url, api_key=target.api_key, pace_seconds=target.pace_seconds,
+                            local_key=ws.local_key)
+        provider, model = target.provider, target.model
 
     base_url = recorder.start()
     try:
         ws.activate()
-        progress(f"staging a throwaway OpenMinion home in {ws.root}")
+        progress(f"staging a throwaway OpenMinion home in {shown_path(ws.root)}")
         ws.configure(base_url=base_url, model=model)
         load = stage(ws, skill, run_id=run_id)
         neighbor_loads = [stage(ws, n, run_id=run_id) for n in neighbors]
         skill_id = load.skill_id
+        clash = next((n for n, nl in zip(neighbors, neighbor_loads) if nl.skill_id.lower() == skill_id.lower()), None)
+        if clash is not None:
+            raise PlanError(f"neighbour {clash.path} is stored by OpenMinion under the same skill id `{skill_id}` as the "
+                            "skill under test, so it would replace it; give one of them another id")
         responder = getattr(recorder, "_responder", None)
         from .stub import StubModel, keywords_for, pick_by_keywords, pick_first
         if isinstance(responder, StubModel) and responder.pick is pick_first:
@@ -362,12 +480,16 @@ def rehearse(
             # OpenMinion can swap the model's answer for a canned reply (issues #719, #895). Spot it, and grade
             # what the model wrote: that is what the skill shaped.
             replaced = bool(obs.model_answer) and not actor.error and not same_answer(obs.model_answer or "", actor.text)
+            raw = not replaced and not actor.error and raw_reply_shown(actor.text)
             answer = (obs.model_answer or "") if replaced else actor.text
 
             verdicts: list[CheckVerdict] | None = None
             judge_error = None
             judge_note = None
-            if case.expect == "use" and picked and checks and answer.strip() and not actor.error:
+            if case.expect == "use" and picked and checks and not actor.error and not answer.strip():
+                # the agent picked the skill and answered with nothing: every check fails, no judge needed
+                verdicts = [CheckVerdict(check=c, passed=False, evidence="the answer was empty") for c in checks]
+            elif case.expect == "use" and picked and checks and not actor.error:
                 judge_lane = f"judge:{case.id}"
                 recorder.lane = judge_lane
                 g = grade(str(ws.config_path), request=case.request, answer=answer, checks=checks, timeout=judge_timeout,
@@ -387,28 +509,57 @@ def rehearse(
                 calls=obs.calls, prompt_tokens=obs.prompt_tokens, completion_tokens=obs.completion_tokens,
                 tokens_estimated=obs.tokens_estimated, purposes=actor.purposes, seconds=round(actor.seconds, 1),
                 snippet_tokens=obs.snippet_tokens if obs.snippet_seen else 0,
-                answer_replaced=replaced, model_answer=obs.model_answer if replaced else None,
+                answer_replaced=replaced, answer_raw=raw, model_answer=obs.model_answer if replaced else None,
                 replaced_because=obs.model_note if replaced else None,
                 checks_unseen=_unseen_failures(verdicts, skill.checks, obs.delivered + obs.in_other_words),
                 snippet_text=obs.snippet_text, in_other_words=obs.in_other_words,
             ))
 
-        score = _score(cases, judge_tokens)
+        early_warnings = _version_warnings()
+        if cases and sum(c.calls for c in cases) and not any(c.selector_ran or c.picked for c in cases):
+            # Not one call looked like OpenMinion's skill picker and the skill never showed up: the prompts
+            # changed (another OpenMinion version) or the catalog was empty. "Not picked" would be a guess.
+            for c in cases:
+                if c.picked is False:
+                    c.picked, c.trigger_ok = None, None
+            early_warnings.append("Rehearsal did not recognise OpenMinion's skill picker in any model call, so it "
+                                  "cannot tell whether the skill was picked (picks are marked unknown).")
+        score = _score(cases, judge_tokens, checks)
         verdict, reasons, warnings = _verdict(score, plan, checks, cases)
+        warnings = early_warnings + warnings
         result = _result(score, verdict)
         replay_matches: bool | None = None
         differences: list[str] = []
-        if recorder.mode == "replay" and isinstance(replay_meta.get("result"), dict):
-            recorded = replay_meta["result"]
-            differences = [f"{k}: recorded {recorded[k]!r}, replayed {v!r}" for k, v in result.items()
-                           if k in recorded and recorded[k] != v]
-            replay_matches = not differences
+        notes: list[str] = []
+        inputs_verified: bool | None = None
+        if recorder.mode == "replay":
+            if replay_meta.get("inputs_sha256"):
+                inputs_verified = replay_meta["inputs_sha256"] == digest
+                if not inputs_verified:
+                    differences.append("the skill, a neighbour, the practice requests or the checks changed since this "
+                                       "recording, so its replies answer different prompts")
+            else:
+                notes.append("this recording predates input fingerprints (Rehearsal 0.1.0), so the replay cannot "
+                             "confirm the skill and plan are the ones recorded")
+            unused = recorder.unused_replay()
+            if unused:
+                notes.append(f"{sum(unused.values())} recorded call(s) were not asked for again "
+                             f"({', '.join(f'{k}: {v}' for k, v in sorted(unused.items()))})")
+            if recorder.replay_mismatches:
+                notes.append(f"{recorder.replay_mismatches} call(s) had no recorded call of the same kind left and were "
+                             "answered in recorded order")
+            if isinstance(replay_meta.get("result"), dict):
+                recorded = replay_meta["result"]
+                differences += [f"{k}: recorded {recorded[k]!r}, replayed {v!r}" for k, v in result.items()
+                                if k in recorded and recorded[k] != v]
+                replay_matches = not differences
         recording_path = None
         if recorder.mode == "live":
             recording_path = run_dir / "recording.jsonl"
             recorder.save(recording_path, aliases=ws.path_aliases(), meta={"provider": provider, "model": model, "skill_id": skill_id,
                                                 "openminion": openminion.__version__, "rehearsal": __version__,
-                                                "recorded_at": started.isoformat(), "result": result})
+                                                "recorded_at": started.isoformat(), "result": result,
+                                                "inputs_sha256": digest})
         report = Report(
             rehearsal_version=__version__, openminion_version=openminion.__version__, mode=recorder.mode,
             provider=provider, model=model, started_at=started.isoformat(), run_dir=str(run_dir),
@@ -420,6 +571,7 @@ def rehearse(
             thresholds=plan.thresholds.model_dump(), verdict=verdict, reasons=reasons, warnings=warnings,
             recording=str(recording_path) if recording_path else None,
             replay_matches=replay_matches, replay_differences=differences,
+            inputs_sha256=digest, inputs_verified=inputs_verified, replay_notes=notes,
         )
         (run_dir / "report.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
         return report
@@ -459,6 +611,7 @@ class CheckReport(BaseModel):
     started_at: str
     run_dir: str
     skills: list[SkillCheck]
+    warnings: list[str] = Field(default_factory=list)
 
 
 def check_skills(
@@ -519,7 +672,8 @@ def check_skills(
         recorder.stop()
         ws.close()
     report = CheckReport(rehearsal_version=__version__, openminion_version=openminion.__version__,
-                         started_at=started.isoformat(), run_dir=str(run_dir), skills=results)
+                         started_at=started.isoformat(), run_dir=str(run_dir), skills=results,
+                         warnings=_version_warnings())
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "check.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
     return report

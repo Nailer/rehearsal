@@ -16,8 +16,11 @@ import yaml
 _FRONT_MATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?", re.DOTALL)
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*\S)\s*$")
-_CHECK_SECTION = re.compile(r"^(checks?|acceptance( criteria)?|success criteria|verification|definition of done|stop conditions|expected output)$", re.I)
+_CHECK_SECTION = re.compile(
+    r"^(checks?|check ?list|quality (checks?|bar|gates?)|output checks?|self[- ]checks?|validation|verification"
+    r"|acceptance( criteria| checks?)?|success criteria|definition of done|stop conditions|expected output)$", re.I)
 _PROCEDURE_SECTION = re.compile(r"^(procedure|steps|workflow|instructions|how to|recipe)$", re.I)
+_PURPOSE_SECTION = re.compile(r"^(purpose|overview|description|about)$", re.I)
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z`\"'(])")
 _TRIGGER_LINE = re.compile(r"\*\*triggers?:\*\*\s*(.+)$", re.I)
 
@@ -57,6 +60,17 @@ class SkillDoc:
         return units
 
 
+def shown_path(path: str | Path) -> str:
+    """A path as Rehearsal prints it: relative to the current folder when inside it, else with the home folder
+    as `~`, so terminal output and screenshots do not carry the user's name or folder layout."""
+    p = Path(path).resolve()
+    try:
+        return str(p.relative_to(Path.cwd().resolve()))
+    except ValueError:
+        home = str(Path.home())
+        return "~" + str(p)[len(home):] if str(p).startswith(home + "/") else str(p)
+
+
 def approx_tokens(text: str) -> int:
     return max(1, round(len(text) / 4)) if text else 0
 
@@ -75,6 +89,18 @@ def _split_sections(body: str) -> dict[str, str]:
     return {k: "\n".join(v).strip() for k, v in sections.items() if "\n".join(v).strip() or k != "_preamble"}
 
 
+def _outline(body: str) -> list[tuple[int, str, str]]:
+    """Every heading, at any level, with its content: the lines up to the next heading of the same or a
+    higher level (so an H1 section keeps its H2 sub-sections). Skills put "Checks" under `#` or `##`."""
+    lines = body.splitlines()
+    heads = [(i, len(m.group(1)), m.group(2).strip()) for i, line in enumerate(lines) if (m := _HEADING.match(line))]
+    out = []
+    for n, (i, level, title) in enumerate(heads):
+        end = next((j for j, lvl, _ in heads[n + 1:] if lvl <= level), len(lines))
+        out.append((level, title, "\n".join(lines[i + 1:end]).strip()))
+    return out
+
+
 def _list_items(text: str) -> list[str]:
     return [m.group(1).strip() for line in text.splitlines() if (m := _LIST_ITEM.match(line))]
 
@@ -85,13 +111,13 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENTENCE.split(flat) if len(s.strip()) > 12]
 
 
-def _steps(text: str) -> list[str]:
-    """Steps are H2/H3 headings (with their first line) or numbered/bulleted items."""
+def _steps(text: str, level: int = 1) -> list[str]:
+    """Steps are the section's sub-headings (with their first line) or numbered/bulleted items."""
     lines = text.splitlines()
     steps: list[str] = []
     for i, line in enumerate(lines):
         m = _HEADING.match(line)
-        if m and len(m.group(1)) >= 2:
+        if m and len(m.group(1)) > level:
             detail = next((l.strip() for l in lines[i + 1 :] if l.strip() and not _HEADING.match(l)), "")
             steps.append(f"{m.group(2).strip()}: {detail}" if detail else m.group(2).strip())
     return steps or _list_items(text) or _sentences(text)
@@ -113,7 +139,8 @@ def load_skill(path: str | Path) -> SkillDoc:
         p = p / "SKILL.md"
     if not p.is_file():
         raise FileNotFoundError(f"no SKILL.md at {p}")
-    text = p.read_text(encoding="utf-8")
+    # utf-8-sig: editors on Windows add a byte-order mark, which would hide the front matter
+    text = p.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
     fm: dict[str, Any] = {}
     body = text
     m = _FRONT_MATTER.match(text)
@@ -122,14 +149,15 @@ def load_skill(path: str | Path) -> SkillDoc:
         fm = loaded if isinstance(loaded, dict) else {}
         body = text[m.end() :]
     sections = _split_sections(body)
+    outline = _outline(body)
 
     checks: list[str] = []
     steps: list[str] = []
-    for heading, content in sections.items():
+    for level, heading, content in outline:  # document order, any heading level
         if not checks and _CHECK_SECTION.match(heading):
             checks = _list_items(content) or _sentences(content)
         if not steps and _PROCEDURE_SECTION.match(heading):
-            steps = _steps(content)
+            steps = _steps(content, level)
 
     triggers = _as_list(fm.get("when_to_use")) + _as_list(fm.get("triggers"))
     for content in sections.values():
@@ -145,7 +173,8 @@ def load_skill(path: str | Path) -> SkillDoc:
     title = str(fm.get("name") or fm.get("title") or declared).strip()
     description = str(fm.get("description") or "").strip()
     if not description:
-        purpose = sections.get("Purpose") or sections.get("_preamble") or ""
+        purpose = (sections.get("Purpose") or next((c for _, h, c in outline if _PURPOSE_SECTION.match(h) and c), None)
+                   or sections.get("_preamble") or "")
         description = " ".join(purpose.split())[:300]
 
     return SkillDoc(

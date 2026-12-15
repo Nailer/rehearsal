@@ -123,7 +123,8 @@ class StubModel:
     def _grade(text: str) -> dict[str, Any]:
         checks_block = text.split("USER REQUEST:", 1)[0]
         checks = [m.group(1).strip() for m in re.finditer(r"^\s*\d+\.\s+(.+)$", checks_block, re.M)]
-        answer = text.split("<<<", 1)[-1].split(">>>", 1)[0]
+        fenced = re.search(r"^(ANSWER-[0-9a-f]+)\n(.*?)\n\1$", text, re.M | re.S)
+        answer = fenced.group(2) if fenced else text.split("<<<", 1)[-1].split(">>>", 1)[0]
         have = _words(answer)
         verdicts = []
         for check in checks:

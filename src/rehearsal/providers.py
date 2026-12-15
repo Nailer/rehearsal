@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,19 +43,30 @@ class Target:
     pace_seconds: float = 0.0
 
 
+def _dotenv_value(raw: str) -> str:
+    """`"quoted # kept"`, `'quoted'`, or bare with an optional ` # comment` after it."""
+    raw = raw.strip()
+    if raw[:1] in {'"', "'"}:
+        end = raw.find(raw[0], 1)
+        return raw[1:end] if end > 0 else raw[1:]
+    return re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+
+
 def load_dotenv(path: str | Path = ".env") -> None:
-    """Minimal .env reader: KEY=VALUE lines, existing environment wins, values never printed."""
+    """Minimal .env reader: `KEY=VALUE` and `export KEY=VALUE` lines, quotes and trailing comments handled;
+    the existing environment wins; values are never printed."""
     p = Path(path)
     if not p.is_file():
         return
-    for line in p.read_text(encoding="utf-8").splitlines():
+    for line in p.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        value = value.strip().strip('"').strip("'")
-        if value and key.strip() not in os.environ:
-            os.environ[key.strip()] = value
+        key = re.sub(r"^export\s+", "", key.strip())
+        value = _dotenv_value(value)
+        if key and value and key not in os.environ:
+            os.environ[key] = value
 
 
 def resolve(provider: str, *, model: str | None, base_url: str | None, pace: float | None = None) -> Target:

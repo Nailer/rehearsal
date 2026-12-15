@@ -3,7 +3,7 @@
 What Rehearsal found while testing OpenMinion's skills building block. "New" means we found no
 matching report among OpenMinion's 355 issues on 13 Dec 2026. Each finding has reproduction steps.
 Filed upstream on 15 Dec 2026: F1 as openminion#1184, F2 as #1185, F3 as #1186 and F4 as #1187; the live
-numbers for F6 were added to #719 (links at the end).
+numbers for F6 were added to #719 (links at the end). F7 is not filed yet.
 
 Two sources:
 
@@ -15,6 +15,9 @@ Two sources:
   Run 3's recording is in the repo; `rehearse replay examples/rehearsals/plan-checkpoints.yaml
   examples/recordings/plan-checkpoints.jsonl` re-runs it through OpenMinion with no key and confirms
   the same result.
+- **Following our own advice:** three more live runs, 15 Dec 2026, of a revised copy of the skill with
+  the same requests (`examples/rehearsals/plan-checkpoints-revised.yaml`): 24 more turns. The last run's
+  recording is in the repo too. Results in [the last section](#following-our-own-advice-a-revised-copy-of-the-skill).
 
 ## Live rehearsals at a glance
 
@@ -33,7 +36,7 @@ out above. Run 2 lost one judge verdict to the same replacement and one to a tim
 counted above, read from the judge model's own reply. Both problems are fixed (see F6), and run 3
 used the final build.
 
-## F1 — A selected skill reaches the model cut to its first ~150 tokens; its Checks section never does (new; filed as openminion#1184)
+## F1 — A selected skill reaches the model cut to about 120 tokens; its Checks section never does (new; filed as openminion#1184)
 
 **What happens.** In a plain SDK turn (`Agent.run`) where the picker selects one skill, the model
 request carries a `[SKILL SNIPPET]` block made of a short header, the skill's Summary / Skill Card,
@@ -42,19 +45,26 @@ then the start of its Procedure, ending in `[truncated]`. OpenMinion *stores* th
 `snippets.verify`), but what reaches the model is capped.
 
 **Evidence (sweep).**
-- 21 of 23 skills arrive cut off. The delivered block is 115–163 tokens (median 146) whatever the
-  skill's size (130 to ~2,321 tokens); `blockchain-evm` delivers 152 of ~2,321.
+- 21 of 23 skills arrive cut off, at 104–124 tokens (median of all 23: 118) whatever the skill's size
+  (130 to ~2,321 tokens); `blockchain-evm` delivers 124 of ~2,321. That is OpenMinion's skills budget
+  for the turn: `skills_tokens=120` (see "Where the cap comes from").
 - 27 of 159 recipe parts (17%) reach the model word for word; the median skill delivers 15%; 9 skills
   deliver none.
-- **0 of 55 checks** reach the model word for word, across the 20 skills that have checks. 7 arrive only
-  in other words, in the 4 skills whose Skill Card restates them; the other 48 never arrive in any form.
-  One of the 7 shows the limit of that route: `cli-chat-smoke-debug`'s card says "Follow 5-step
+- **0 of 55 checks** reach the model word for word, across the 20 skills that have checks. 6 arrive only
+  in other words, in the 4 skills whose Skill Card restates them; the other 49 never arrive in any form.
+  One of the 6 shows the limit of that route: `cli-chat-smoke-debug`'s card says "Follow 5-step
   checklist", and the model gets that rule but only the title of Step 1.
 - `plan-checkpoints`: OpenMinion stores per-mode snippets of ~134 (act), ~175 (plan) and ~92 (verify)
   tokens; the model receives the header, the Skill Card and Step 1 of 5.
 
+**Correction (15 Dec, v0.1.1).** Until v0.1.1 this page said 115–163 tokens (median 146), 152 for
+`blockchain-evm`, and 7 checks in other words, and openminion#1184 repeats those figures. Rehearsal's
+measurement ran past the end of the system message into the next message, the request, and counted it
+as part of the skill; in `check` that request is the skill's own description. Fixed, and re-measured
+from the same sweep: the word-for-word figures (27 of 159 parts; 0 of 55 checks) do not change.
+
 **Evidence (live).** In all three runs, every request that picked the skill delivered the same block:
-header, Skill Card, Step 1 of 5, `[truncated]` (~150 tokens). The one check whose words never reached
+header, Skill Card, Step 1 of 5, `[truncated]` (~116 tokens). The one check whose words never reached
 the model, "Contains 2-5 checkpoints", failed in all 7 graded answers the model wrote; their plans had
 7 to 19 checkpoints. The Skill Card's "Hard rules" line repeats the other two checks in other words
 ("each task has Action + Verify; end with Next action"), so those did arrive, yet each passed in only
@@ -162,7 +172,8 @@ nothing is raised, so an app cannot tell its user got a canned line instead of a
 **Evidence (live, 24 turns).** 6 answers were replaced (3, 1 and 2 per run), on should-use and
 should-skip requests alike; the discarded answers were complete, 237 to 4,137 characters. All 6
 replaced replies carried `task_update: {"operation": "start", "expected_revision": 0, "user_quote": …}`
-with no `objective`; all 16 answers that got through included one.
+with no `objective`; all 16 answers that got through included one. The three later runs of the revised
+skill (below) lost 6 more of 24 answers (2 per run) with the same trigger: 12 of 48 live turns in all.
 
 **Likely cause** (first reported on #719). In the `respond` schema OpenMinion sends to the model, `task_update.required` is
 `["operation", "expected_revision", "user_quote"]`. `objective` is optional in the schema; only the
@@ -193,6 +204,40 @@ them from the judge model's reply in the recording.
 shows "canned reply" for `onboarding-redo` and `release-notes`; the recording holds the model's original
 `respond` calls.
 
+## F7 — The user sometimes sees the model's raw tool call instead of its answer (new; not filed yet)
+
+We searched OpenMinion's issues on 15 Dec 2026 ("raw JSON", "tool call as text", "respond not called" and
+similar) and found no report of this.
+
+**What happens.** On the answer turn OpenMinion offers the model its `respond` tool with
+`tool_choice: "auto"`. `gpt-oss-120b` often answers in text instead of a native tool call, and OpenMinion
+handles that when the text is its unified-entry form, `{"tool_calls": [{"name": "respond", "arguments":
+{…}}]}`. But three times the model wrote only the tool's arguments: `{"answer": "Here's a concise
+step-by-step plan…\n\n## Checkpoint 1: …", "freshness": {…}, "task_update": {…}}` (one had `answer`
+alone), with `finish_reason: "stop"` and no `tool_calls`. OpenMinion did not recognize these and returned
+the text as `result.text`, so the user saw braces, literal `\n` sequences and, in two of the three, the
+`freshness` and `task_update` blocks around the plan. `run_state` is `completed` and nothing is raised.
+The model is at fault for the wrong shape, but OpenMinion passes on text that parses as the `respond`
+arguments without a check.
+
+**Evidence (live, 48 turns in six runs).** The answer turns held 30 native `respond` calls and 15 text
+replies in the unified-entry form (one of them malformed), all read correctly (apart from F6's canned
+replies), and 3 replies with the bare arguments, all 3 shown to the user as raw JSON: `sqlite-to-postgres`
+in run 3 of the original skill, and `onboarding-redo` in the 0.0.2 and 0.0.4 runs of the revised copy.
+Each held a complete plan inside the JSON (1,632 to 3,537 characters). In the 0.0.4 one the `task_update`
+had no `objective`; because OpenMinion never read it as a tool call, F6's canned reply did not replace it.
+
+**Suggested fix.** When an answer turn ends without a tool call and its text parses as the `respond`
+arguments, unwrap it (show `answer`, check `task_update` as usual) or ask the model to retry with the
+tool; at the least, say so in run metadata.
+
+**How Rehearsal handles it.** "answer shown" says "raw JSON" for the case, the scorecard counts it, and
+a warning explains it. The judge grades the text the user saw.
+
+**Reproduce.** `rehearse replay examples/rehearsals/plan-checkpoints-revised.yaml examples/recordings/plan-checkpoints-revised.jsonl`
+shows "raw JSON" for `onboarding-redo`; the model's reply is in lane `case:onboarding-redo`, seq 14, of
+the recording.
+
 ## Already known (seen again, not counted as ours)
 
 - openminion#1022: `result.text` is prefixed with the agent's name ("rehearsal-actor: …").
@@ -205,7 +250,7 @@ shows "canned reply" for `onboarding-redo` and `release-notes`; the recording ho
 
 ## Filed upstream (15 Dec 2026, as Nailer)
 
-- F1: [openminion#1184](https://github.com/openminion/openminion/issues/1184): a selected skill reaches the model cut to ~150 tokens; its Checks section never arrives
+- F1: [openminion#1184](https://github.com/openminion/openminion/issues/1184): a selected skill reaches the model cut to about 120 tokens; its Checks section never arrives
 - F2: [openminion#1185](https://github.com/openminion/openminion/issues/1185): `skill test` reports "passed" while `portable_conformance.ok` is false
 - F3: [openminion#1186](https://github.com/openminion/openminion/issues/1186): the picker never sees `description` or `when_to_use`
 - F4: [openminion#1187](https://github.com/openminion/openminion/issues/1187): `AgentRunResult` does not say which skill was selected (enhancement)
@@ -213,3 +258,47 @@ shows "canned reply" for `onboarding-redo` and `release-notes`; the recording ho
 
 - F6, typed judge: [evidence on #1170](https://github.com/openminion/openminion/issues/1170#issuecomment-7735945594): the recorded request/response, schema and manifest, plus an
   offline check showing #1087's decoder breaks the closure judge's `final_answer`
+
+## Following our own advice: a revised copy of the skill
+
+F1's advice to skill authors is "put what the model must follow, the checks especially, at the very
+start". We tried it on a copy of `plan-checkpoints` (`examples/skills/plan-checkpoints-revised/`; its
+`NOTICE.md` lists every change) and rehearsed three revisions live on 15 Dec 2026, with the same 8
+requests, the same model and judge, and the same pass mark (75% of the skill's checks). We report every
+run we made.
+
+| | original (run 3) | revision 0.0.2 | revision 0.0.3 | revision 0.0.4 (recording in the repo) |
+|---|---|---|---|---|
+| picked at the right times | 7 of 8 | 8 of 8 | 8 of 8 | 8 of 8 |
+| skill block the model received | ~116 tokens | ~117 | ~124 | ~114 |
+| recipe parts (5 steps + 3 checks) that arrived word for word | 1 of 8 | 2 of 8 | 4 of 8 | 3 of 8 |
+| the skill's 3 checks, word for word | 0 (2 in other words) | 1 | 3 | 3 |
+| checks passed | 2 of 9 (22%) | 6 of 12 (50%) | 7 of 12 (58%) | 7 of 12 (58%) |
+| answers replaced with a canned reply (F6) | 2 of 8 | 2 of 8 | 2 of 8 | 2 of 8 |
+| answers shown as raw JSON (F7) | 1 of 8 | 1 of 8 | 0 of 8 | 1 of 8 |
+| verdict | FAIL | FAIL | FAIL | FAIL |
+
+Each check, over the plans that were graded:
+
+| check | original | 0.0.2 | 0.0.3 | 0.0.4 |
+|---|---|---|---|---|
+| Contains 2-5 checkpoints. | 0 of 3 | 1 of 4 | 1 of 4 | 0 of 4 |
+| Every task has Action and Verify. | 1 of 3 | 3 of 4 | 3 of 4 | 4 of 4 |
+| Ends with Next action. | 1 of 3 | 2 of 4 | 3 of 4 | 3 of 4 |
+
+What changed between revisions: 0.0.2 added a format line and rules to the Skill Card; 0.0.3 put the three
+checks in the Card word for word; 0.0.4 added "2-5 … headings, never more (merge stages if needed)" to the
+format line, which pushed Step 1 past the cut.
+
+**What this shows.**
+
+- Putting the checks where the model can see them works for two of the three. Once they arrived word for
+  word (0.0.3 and 0.0.4), "Action and Verify" passed 7 of 8 times and "Next action" 6 of 8, against 1 of 3
+  each for the original.
+- The limit on stages did not work. The plans had 6 to 10 stages even when the block said "2-5 … never
+  more". `gpt-oss-120b` writes as many stages as the task seems to need; rewording the skill did not change
+  that, and the 120-token cut leaves no room to say more.
+- Every revision still fails, so `rehearse admit` refuses each one (exit code 1). We did not lower the
+  pass mark or change the judge to get a PASS.
+- Limits: four graded plans per run, one model, and the judge is the same model. One run's percentage can
+  move by a check or two, so read the trend, not the exact numbers.

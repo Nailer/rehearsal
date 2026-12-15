@@ -46,3 +46,30 @@ def test_prose_procedure_and_recipe_heading(tmp_path: Path) -> None:
     (tmp_path / "SKILL.md").write_text("# Recipe\n\n1. Normalize name.\n2. Call the tool.\n\n# Expected Output\n\n1. Plain text.\n")
     doc = load_skill(tmp_path)
     assert doc.steps == ["Normalize name.", "Call the tool."] and doc.checks == ["Plain text."]
+
+
+def test_reads_checks_and_steps_under_any_heading_level(tmp_path: Path) -> None:
+    d = tmp_path / "notes"
+    d.mkdir()
+    (d / "SKILL.md").write_text("---\nname: Release Notes\ndescription: Write release notes.\n---\n# Release Notes\n\n"
+                                "## Steps\n1. List the changes.\n2. Group them.\n\n## Checklist\n- Every change is listed.\n",
+                                encoding="utf-8")
+    s = load_skill(d)
+    assert s.steps == ["List the changes.", "Group them."] and s.checks == ["Every change is listed."]
+
+
+def test_front_matter_survives_a_byte_order_mark_and_windows_line_ends(tmp_path: Path) -> None:
+    d = tmp_path / "bom"
+    d.mkdir()
+    (d / "SKILL.md").write_bytes("\ufeff---\r\nid: my-skill\r\nname: My Skill\r\n---\r\n# Checks\r\n- Done.\r\n".encode())
+    s = load_skill(d)
+    assert (s.declared_id, s.title, s.checks) == ("my-skill", "My Skill", ["Done."])
+
+
+def test_printed_paths_do_not_show_the_home_folder(tmp_path, monkeypatch):
+    from rehearsal.skillfile import shown_path
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "runs").mkdir()
+    assert shown_path(tmp_path / "runs") == "runs"
+    assert shown_path(Path.home() / "somewhere" / "else") == "~/somewhere/else"

@@ -1,54 +1,59 @@
-# Submission drafts (not sent; for the owner to post)
+# Submission texts
 
-Nothing here has been posted. Fill the TODOs, then post them yourself or say "go" for each one.
+The texts used for the community-projects pull request and the DoraHacks BUIDL. Each was posted only
+after the owner's go.
 
-## Checklist (from the Hackathon #5 rules and earlier submissions)
+## Checklist (from the Hackathon #5 rules)
 
-- [x] Public repo created and pushed (https://github.com/Nailer/rehearsal), `PROJECTS.yml` author + repository filled in
-- [ ] Starred and forked `openminion/openminion`; followed `openminion` and `cortensor` on GitHub (owner's account)
-- [x] Live rehearsals with a real model: three runs on Cerebras `gpt-oss-120b`; run 3's recording is in `examples/recordings/` and replays to the same result
-- [ ] Demo video, 1–5 minutes (script: `docs/DEMO.md`), uploaded and linked
+- [x] Public repo (https://github.com/Nailer/rehearsal), `PROJECTS.yml` filled in
+- [x] Starred and forked `openminion/openminion` (Nailer)
+- [ ] Followed `openminion` and `cortensor` on GitHub and X (owner's accounts; the CLI token cannot follow)
+- [x] Live rehearsals with a real model: six runs on Cerebras `gpt-oss-120b`; two recordings in `examples/recordings/` replay to the same result
+- [x] Demo video, 3 minutes: [docs/demo/rehearsal-demo.mp4](https://github.com/Nailer/rehearsal/blob/main/docs/demo/rehearsal-demo.mp4)
 - [x] Issues filed upstream for the new findings: [#1184](https://github.com/openminion/openminion/issues/1184), [#1185](https://github.com/openminion/openminion/issues/1185), [#1186](https://github.com/openminion/openminion/issues/1186), [#1187](https://github.com/openminion/openminion/issues/1187), plus live numbers on [#719](https://github.com/openminion/openminion/issues/719#issuecomment-7735757067) and evidence on [#1170](https://github.com/openminion/openminion/issues/1170#issuecomment-7735945594) (15 Dec, as Nailer)
 - [ ] PR to `cortensor/community-projects` adding `apps/rehearsal/`
 - [ ] DoraHacks BUIDL submitted (deadline: 18 Dec 2026, Pacific time)
-- [ ] Decide how to disclose AI assistance (this project was built with Claude Code)
+- [x] AI assistance disclosed (README, "How this was built")
 
 ## PR to cortensor/community-projects
 
-**Title:** `[Hackathon #5] feat(apps): add rehearsal (v0.1.0, MIT, openminion==0.1.26)`
+**Title:** `[Hackathon #5] feat(apps): add rehearsal (v0.1.1, MIT, openminion==0.1.26)`
 
 **Body:**
 
 ```markdown
 ## Summary
-Adds **`rehearsal` (`v0.1.0`, MIT)** under `apps/rehearsal/` for **Cortensor Hackathon #5**: dress rehearsals for
+Adds **`rehearsal` (`v0.1.1`, MIT)** under `apps/rehearsal/` for **Cortensor Hackathon #5**: dress rehearsals for
 OpenMinion agent skills. It plays practice requests through a real OpenMinion `Agent` and reports whether the skill
 was picked at the right moments, how much of its recipe actually reached the model, and whether the answers followed
 it (graded by a typed `Agent[str, JudgeReport]`). Every model call is recorded for key-free replay, and
 `rehearse admit` switches a skill on only with a passing report as its verification evidence.
 
 - **Public repo:** https://github.com/Nailer/rehearsal
-- **Demo video:** TODO-video-url
-- **OpenMinion SDK:** `openminion==0.1.26` (Python 3.12, macOS)
-- **Tests:** 30 passing (`pytest`), 5 of them through the real OpenMinion runtime (including a replay of the saved live run)
-- **Live runs:** Cerebras `gpt-oss-120b`, three rehearsals of 8 practice requests (24 turns); run 3 is in
-  `examples/recordings/plan-checkpoints.jsonl` and replays with no key to the same result (verdict FAIL, explained below)
+- **Demo video (3 min):** https://github.com/Nailer/rehearsal/blob/main/docs/demo/rehearsal-demo.mp4
+- **OpenMinion SDK:** `openminion==0.1.26` (Python 3.11+; built and tested on 3.12, macOS; CI on Linux)
+- **Tests:** 49 (`pytest`), 6 of them through the real OpenMinion runtime, including replays of both saved live runs
+- **Live runs:** Cerebras `gpt-oss-120b`, six rehearsals of 8 practice requests (48 turns). Two recordings are in
+  `examples/recordings/` and replay with no key to the same result. Every verdict is FAIL, explained below.
 
 ## Headline findings
-- **The model gets ~150 tokens of a selected skill.** OpenMinion stores the whole recipe, but in a plain SDK turn
-  the model receives the Skill Card and the first step, then `[truncated]`: across the 23 example skills OpenMinion
-  ships, 21 are cut off and their Checks sections never arrive. Live, the one check that never reached the model
-  failed in all 7 graded answers. Filed as openminion#1184.
-- **OpenMinion swapped 6 of 24 live answers for a canned "please restate the task" reply** while reporting the
-  turn as completed. Every swap had a `task_update` without `objective`, which the tool schema marks optional
-  (known: #719, #895). Rehearsal detects it, grades what the model wrote, and reads the judge's verdicts from the
-  model's reply when OpenMinion drops them (#1087).
+- **The model gets ~120 tokens of a selected skill.** OpenMinion stores the whole recipe, but in a plain SDK turn
+  the model receives a block of about 120 tokens, then `[truncated]` (`skills_tokens=120`). 21 of the 23
+  example skills OpenMinion ships are cut off, and none of their 55 checks arrives word for word. Filed as
+  openminion#1184.
+- **Following that advice helps only so far.** A revised copy with its checks in the Skill Card got all three to
+  the model; checks passed rose from 22% to 58%, but the plans still ignored "2-5 checkpoints", so it still FAILs
+  and `rehearse admit` refuses it. We did not lower the pass mark or change the judge.
+- **OpenMinion swapped 12 of 48 live answers for a canned "please restate the task" reply** while reporting the
+  turn as completed (known: #719, #895; our numbers added), and **showed 3 users the model's raw tool-call JSON**
+  (new). Rehearsal flags both and grades what the model wrote.
 - `skill test` says "passed" for 21 example skills that fail its own portable-format check, and the picker never
   sees `description` or `when_to_use` (filed as #1185, #1186; plus #1187 to name the selected skill in the result).
   Details and reproduction steps: `docs/FINDINGS.md`.
 
 ## Hackathon #5 checklist
-- [ ] Starred & forked `openminion/openminion`, followed `openminion` + `cortensor`
+- [x] Starred & forked `openminion/openminion`
+- [ ] Followed `openminion` + `cortensor` (owner, by hand)
 - [x] Uses `openminion==0.1.26` as the core runtime: `Agent`, `agent_id` profiles + `skill_catalog`, typed
       `output_type`, `approval_callback`, `ProviderError`/`TurnTimeoutError`/`AgentOutputValidationError`, run
       metadata/stats, `openminion setup`, skill `test`/`ingest`/`admit`/`show`, LLM skill selection
@@ -56,6 +61,7 @@ it (graded by a typed `Agent[str, JudgeReport]`). Every model call is recorded f
 - [x] `README.md` with setup and run steps, one working example (`examples/rehearsals/plan-checkpoints.yaml`)
 - [x] `PROJECTS.yml`, `STATUS.md`, `RELEASE.md`, `LICENSE` (MIT)
 - [x] No secrets committed (keys are read from `.env`, which is git-ignored, and never written to recordings)
+- [x] Built with AI assistance (Claude Code), disclosed in the README
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ```
@@ -73,11 +79,16 @@ requests (some that should use the skill, some that should not) through a real O
 every model call, and answers three questions: does the agent pick the skill at the right moments, does the
 whole recipe reach the model, and do the answers follow the skill's own checks (graded by a typed judge agent)?
 It prints a scorecard, keeps a recording anyone can replay with no key, and switches a skill on only with a
-passing report as its verification evidence.
+passing report as its verification evidence. A free check (`rehearse check`) needs no key at all.
 
-What it found on `openminion==0.1.26`: the model receives only ~150 tokens of a selected skill, so steps after
-the first and the Checks section never arrive (21 of the 23 example skills OpenMinion ships are cut off); and in
-live runs on Cerebras `gpt-oss-120b`, OpenMinion swapped 6 of 24 answers for a canned reply while reporting
-success. Both come with reproduction steps and a replayable recording.
+What it found on `openminion==0.1.26`: the model receives only ~120 tokens of a selected skill, so steps after
+the first and the Checks section never arrive (21 of the 23 example skills OpenMinion ships are cut off). In six
+live runs on Cerebras `gpt-oss-120b` (48 turns), OpenMinion swapped 12 answers for a canned reply while reporting
+success, and showed 3 users the model's raw tool-call JSON. We then followed our own advice: a revised skill got
+all its checks to the model and passed 58% of them, up from 22%, but still failed, and Rehearsal refused to admit
+it. Four findings are filed upstream (openminion#1184–#1187), all with reproduction steps and replayable
+recordings.
 
-Links: repo https://github.com/Nailer/rehearsal · demo video TODO-video-url · community-projects PR TODO-pr-url
+Built with AI assistance (Claude Code), disclosed in the README.
+
+Links: repo https://github.com/Nailer/rehearsal · demo video https://github.com/Nailer/rehearsal/blob/main/docs/demo/rehearsal-demo.mp4 · community-projects PR TODO-pr-url

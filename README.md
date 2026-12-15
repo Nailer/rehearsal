@@ -17,6 +17,10 @@ with the passing report attached as evidence.
 
 Built for Cortensor Hackathon #5 on `openminion==0.1.26`. MIT licensed.
 
+**Demo video (3 min, no sound):** [docs/demo/rehearsal-demo.mp4](https://github.com/Nailer/rehearsal/blob/main/docs/demo/rehearsal-demo.mp4): real
+terminal recordings of a free check, a replayed live run, a live run of our revised skill and `admit`
+refusing it, with captions added afterwards. [docs/DEMO.md](docs/DEMO.md) says how it was made.
+
 ## What it found
 
 **Three live rehearsals** of OpenMinion's own `plan-checkpoints` skill on Cerebras `gpt-oss-120b`
@@ -34,20 +38,36 @@ Built for Cortensor Hackathon #5 on `openminion==0.1.26`. MIT licensed.
 - **Typed output is hit too, differently**: in 2 of 9 gradings OpenMinion replaced the judge's valid
   verdicts with a canned "closure judgment unavailable" line (an argument-decoding bug, #1087); Rehearsal reads them from
   the judge model's own reply.
+- **Sometimes the user gets the model's raw tool call** (new, not filed yet): in 3 of 48 live turns (all six
+  runs, below included) the model wrote its `respond` arguments as bare JSON text, and OpenMinion showed the
+  user that JSON instead of the plan inside it.
 
-Run 3's recording is in the repo, so you can replay it with no key (see Quick start, step 2). The four new
-findings are filed upstream: [#1184](https://github.com/openminion/openminion/issues/1184), [#1185](https://github.com/openminion/openminion/issues/1185), [#1186](https://github.com/openminion/openminion/issues/1186), [#1187](https://github.com/openminion/openminion/issues/1187).
+**Following our own advice.** We moved the three checks into the Skill Card of a copy of the skill
+(`examples/skills/plan-checkpoints-revised/`) and rehearsed three revisions live (24 more turns):
+
+- From the second revision on, all three checks reach the model word for word; the picker was right 24 of
+  24 times.
+- Checks passed rose from 22% to 50%, 58% and 58%. Once the checks arrived word for word, "Every task has
+  Action and Verify" passed 7 of 8 times and "Ends with Next action" 6 of 8 (1 of 3 each before).
+- **It still fails** the 75% pass mark: the plans had 6 to 10 stages against "2-5 checkpoints", even when
+  the block said "never more". So `rehearse admit` refuses it. We did not lower the bar or change the judge;
+  every run is in [docs/FINDINGS.md](docs/FINDINGS.md).
+
+Run 3's recording and the last revised run's are in the repo, so you can replay them with no key (see
+Quick start, step 2). Four of the new
+findings are filed upstream (the raw-JSON one is not yet): [#1184](https://github.com/openminion/openminion/issues/1184), [#1185](https://github.com/openminion/openminion/issues/1185), [#1186](https://github.com/openminion/openminion/issues/1186), [#1187](https://github.com/openminion/openminion/issues/1187).
 
 **A free check** (`rehearse check`, no key) over all 23 example skills OpenMinion ships:
 
 - **All 23 load, and OpenMinion stores their recipes**: in full for 19 of the 22 that have steps or checks
   (the other 3 lose sections OpenMinion does not read, such as "Stop Conditions").
 - **But the model gets a capped excerpt.** In a plain SDK turn the chosen skill arrives as a block of
-  115–163 tokens (median 146) however long the skill is, cut off with `[truncated]` in **21 of 23**:
-  the largest, `blockchain-evm`, is ~2,321 tokens, and 152 of them reach the model.
+  about 120 tokens, OpenMinion's skills budget for that turn (`skills_tokens=120`), however long the skill
+  is: **21 of 23** are cut off with `[truncated]`, at 104–124 tokens. The largest, `blockchain-evm`, is
+  ~2,321 tokens, and 124 of them reach the model.
 - **17% of the recipe arrives word for word**: 27 of 159 steps and checks. 9 skills deliver none.
-- **No check reaches the model word for word**: 0 of 55, across the 20 skills that have checks. 7 arrive
-  in other words, because 4 skills restate them in their Skill Card; the other 48 never arrive in any form.
+- **No check reaches the model word for word**: 0 of 55, across the 20 skills that have checks. 6 arrive
+  in other words, because 4 skills restate them in their Skill Card; the other 49 never arrive in any form.
 - **`openminion skill test` says "passed" for 21 skills that fail its own portable-format check.**
 - **The skill picker rarely sees what authors wrote about when to use a skill**: the front-matter
   `description` is shown for 2 of 20 skills that have one (only where there is no Skill Card), and
@@ -61,14 +81,14 @@ including the live runs: [docs/FINDINGS.md](docs/FINDINGS.md)
 
 ```bash
 git clone https://github.com/Nailer/rehearsal && cd rehearsal
-python -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate   # Python 3.11+
 pip install -e ".[dev]"
 ```
 
 **1. Free check, no key.** What OpenMinion keeps from a skill and how much reaches the model:
 
 ```bash
-rehearse check examples/skills/plan-checkpoints
+rehearse check examples/skills/plan-checkpoints examples/skills/plan-checkpoints-revised
 ```
 
 **2. Watch a real rehearsal, no key.** The repo includes the recording of a live run
@@ -77,7 +97,11 @@ replies and checks that it reproduces the recorded result:
 
 ```bash
 rehearse replay examples/rehearsals/plan-checkpoints.yaml examples/recordings/plan-checkpoints.jsonl
+rehearse replay examples/rehearsals/plan-checkpoints-revised.yaml examples/recordings/plan-checkpoints-revised.jsonl
 ```
+
+Each replay takes about a minute and starts OpenMinion for real, so it needs no network but does need
+the install above.
 
 **3. Try the whole flow offline.** A built-in stub model stands in for a real one (no key, no cost;
 it proves the plumbing, not the quality):
@@ -119,9 +143,13 @@ rehearse admit .rehearsal/runs/<run>/report.json
 | `rehearse check SKILL…` | no | loads each skill into a throwaway OpenMinion and shows what was stored, what reached the model, load warnings and portable-format errors; `--markdown` adds exactly what the skill picker is shown |
 | `rehearse ping` | yes | checks the key and model, and sends one of each kind of request OpenMinion makes (picker, answer turn with tools, classifier) |
 | `rehearse init SKILL [--draft]` | only with `--draft` | writes a practice plan; `--draft` asks a model for realistic should-use / should-skip requests |
-| `rehearse run PLAN` | yes (or `--stub`) | the rehearsal: picks, delivery, graded answers, cost, verdict; exit code 0 = pass, 1 = fail |
-| `rehearse replay PLAN RECORDING` | no | re-runs a rehearsal from a recording and checks it reproduces the recorded result |
-| `rehearse admit REPORT` | no | `openminion skill ingest` + `skill admit` in your own OpenMinion, with the report as evidence; refuses failed, stub or out-of-date reports |
+| `rehearse run PLAN` | yes (or `--stub`) | the rehearsal: picks, delivery, graded answers, cost, verdict; exit code 0 = PASS, 1 = FAIL, 3 = INCONCLUSIVE, 2 = bad input |
+| `rehearse replay PLAN RECORDING` | no | re-runs a rehearsal from a recording; exit code 0 if it reproduced the recorded result with the same skill and plan, 1 if not |
+| `rehearse admit REPORT` | no | `openminion skill ingest` + `skill admit` in your own OpenMinion, with the report as evidence; refuses failed, stub or out-of-date reports, and replays that did not reproduce a recording of the same skill and plan |
+
+**Verdicts.** PASS: the picks and the checks meet the plan's thresholds even if every pick Rehearsal could
+not read went the wrong way. FAIL: they miss even if every such pick went the right way. INCONCLUSIVE: in
+between, so run it again. A case that ends in a provider error or timeout counts as unknown, not failed.
 
 ## A practice plan
 
@@ -177,11 +205,18 @@ written into OpenMinion's config or into recordings.
 
 - The stub model checks plumbing and delivery, not quality; only a real model can show whether a skill works.
 - Picks and delivered recipes are recognised by OpenMinion 0.1.26's prompt wording, so the version is pinned.
+  On another version Rehearsal warns, and if the wording no longer matches, picks show as unknown and the
+  verdict as INCONCLUSIVE rather than wrong.
+- Live runs are slow and cost tokens: 8 practice requests took 25–33 model calls, ~120–200K tokens (judge
+  included) and 9–10 minutes on Cerebras' free trial at 15 s pacing. Calls run one at a time.
 - One turn per practice request; skills that need a back-and-forth are not covered yet.
 - A live run is a sample, not a measurement: the same plan gave 7, 8 and 7 right picks, and 3, 1 and 2
   swapped answers, in three runs. Run it more than once before trusting a borderline verdict.
+- Rehearsal measures; it does not fix a skill for you. Our own revision found the limit of what a skill can
+  change: the model followed two of the three checks once they arrived, but never the stage limit.
 - Token counts come from the provider's `usage` when present, otherwise they are estimated (marked `~`).
-- The judge is a model too: every verdict carries an evidence quote you can check.
+- The judge is a model too, by default the same one as the agent, and it has not been checked against
+  human grading. Every verdict carries an evidence quote you can check.
 - "Reached the model" is measured on the text: a step or check counts when its words appear in the skill
   block the model received. A rule restated elsewhere in the skill (often the Skill Card) is shown as
   "only in other words", and a failed check is only blamed on delivery when its words never arrived.
@@ -193,6 +228,17 @@ written into OpenMinion's config or into recordings.
 - [docs/FINDINGS.md](docs/FINDINGS.md): issues found, with reproduction steps
 - [docs/DEMO.md](docs/DEMO.md): the demo script
 
+## How this was built
+
+With AI assistance, which the hackathon allows: Claude Code (Anthropic's Claude) proposed the idea, wrote
+most of the code, tests and docs, and ran the experiments; the author set the goal, reviewed the work and
+approved every public step (this repo, the upstream issues and comments, the submission). Commits carry a
+`Co-Authored-By: Claude` line. Before submitting, a strict review found 29 bugs in v0.1.0, all fixed in
+v0.1.1 ([RELEASE.md](RELEASE.md)). The demo video was rendered by a script from real terminal recordings
+(`docs/demo/`); no footage was edited beyond shortening waits.
+
 ## License
 
-MIT. `examples/skills/plan-checkpoints/SKILL.md` is OpenMinion's own example, Apache-2.0 (see its NOTICE.md).
+MIT. `examples/skills/plan-checkpoints/SKILL.md` is OpenMinion's own example and
+`examples/skills/plan-checkpoints-revised/SKILL.md` is our modified copy of it; both are Apache-2.0 (see
+each folder's NOTICE.md and `examples/skills/LICENSE-APACHE-2.0.txt`).

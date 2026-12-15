@@ -20,13 +20,19 @@ def test_stub_live_and_replay_round_trip(tmp_path) -> None:
     up_url = upstream.start()
     live = Recorder(upstream_base_url=up_url, api_key="secret-key")
     url = live.start()
+    auth = {"Authorization": f"Bearer {live.local_key}"}
     try:
+        # Another program on the machine cannot spend the real key: no local key, no forwarding.
+        assert httpx.post(f"{url}/chat/completions", json=_select_body(), timeout=10).status_code == 401
+        assert httpx.post(f"{url}/chat/completions", json=_select_body(), timeout=10,
+                          headers={"Authorization": "Bearer guess"}).status_code == 401
+        assert live.exchanges == [] and upstream.exchanges == []
         live.lane = "case:a"
-        r = httpx.post(f"{url}/chat/completions", json=_select_body(), timeout=10)
+        r = httpx.post(f"{url}/chat/completions", json=_select_body(), timeout=10, headers=auth)
         assert r.status_code == 200
         assert '"plan-checkpoints"' in r.json()["choices"][0]["message"]["content"]
         live.lane = "case:b"
-        s = httpx.post(f"{url}/chat/completions", json={**_select_body(), "stream": True}, timeout=10)
+        s = httpx.post(f"{url}/chat/completions", json={**_select_body(), "stream": True}, timeout=10, headers=auth)
         assert s.headers["content-type"].startswith("text/event-stream") and "data: [DONE]" in s.text
     finally:
         live.stop()
@@ -80,3 +86,15 @@ def test_recorder_hands_back_a_rate_limit_within_its_time_budget() -> None:
         server.server_close()
     assert status == 429 and "high traffic" in payload["error"]["message"]
     assert 2 <= attempts <= 3 and took < 4   # stopped retrying inside the budget instead of 8 attempts
+
+
+def test_recordings_scrub_paths_however_json_writes_them(tmp_path) -> None:
+    rec = Recorder(responder=lambda body: {})
+    rec.exchanges = [{"lane": "x", "request": {"messages": [{"role": "system", "content":
+                      "cwd: /Users/José/work and C:\\Users\\Ana\\work"}]}}]
+    path = tmp_path / "rec.jsonl"
+    rec.save(path, aliases={"/Users/José/": "~/", "C:\\Users\\Ana\\": "~/"})
+    text = path.read_text(encoding="utf-8")
+    assert "José" not in text and "Jos\\u00e9" not in text and "Ana" not in text
+    _, exchanges = Recorder.load(path)
+    assert exchanges[0]["request"]["messages"][0]["content"] == "cwd: ~/work and ~/work"

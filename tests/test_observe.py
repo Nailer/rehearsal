@@ -89,3 +89,39 @@ def test_reads_the_models_own_answer(plan_checkpoints) -> None:
     # A reply that asks a question instead of answering leaves nothing to compare.
     clarify = {"tool_calls": [{"type": "function", "function": {"name": "clarify", "arguments": "{}"}}]}
     assert observe([_answer_turn(native), _answer_turn(clarify)], skill, "plan-checkpoints").model_answer is None
+
+
+def test_a_neighbours_snippet_is_not_the_skills() -> None:
+    from rehearsal.observe import is_skill_block
+
+    assert is_skill_block("Skill: Plan\n\nSkill ID: plan-checkpoints\n", "plan-checkpoints")
+    assert not is_skill_block("Skill: Release\n\nSkill ID: release-notes\n", "notes")
+    assert not is_skill_block("id: release-notes and more", "notes")
+    assert is_skill_block("about the notes skill", "notes")
+
+
+def test_the_skill_block_ends_with_its_message(plan_checkpoints) -> None:
+    """OpenMinion puts the skill block at the end of the system message; the user's request follows in its own
+    message. Words in the request must not count as part of the skill the model received."""
+    doc = load_skill(plan_checkpoints)
+    system = ("You are an agent.\n[SKILL SNIPPET]\nSkill: Plan with Checkpoints\n\nSkill ID: plan-checkpoints\n\n"
+              "Procedure:\n## Step 1 - Restate the goal\nWrite a one-sentence goal statement in user language.\n\n"
+              "[truncated]")
+    request = "Make a plan that contains 2-5 checkpoints, where every task has Action and Verify; end with Next action."
+    obs = observe([_call(system, request, {"content": "ok"})], doc, "plan-checkpoints")
+    assert obs.snippet_text.endswith("[truncated]")
+    assert not any(u.startswith("check:") for u in obs.delivered + obs.in_other_words)
+    assert obs.snippet_tokens < 60
+
+
+def test_the_skill_block_ends_before_openminions_retry_instruction(plan_checkpoints) -> None:
+    """After an invalid reply OpenMinion appends a retry instruction to the system message, with no header."""
+    doc = load_skill(plan_checkpoints)
+    block = ("[SKILL SNIPPET]\nSkill: Plan with Checkpoints\n\nSkill ID: plan-checkpoints\n\nProcedure:\n"
+             "## Step 1 - Restate the goal\nWrite a one-sentence goal statement in user language.\n\n[trunca\n...[truncated]")
+    retry = ("\n\nYour previous unified entry response was invalid. Retry now. Do not emit submit_output; "
+             "contains 2-5 checkpoints, every task has action and verify, ends with next action.")
+    first = observe([_call(block, "plan my rollout", {"content": "ok"})], doc, "plan-checkpoints")
+    again = observe([_call(block + retry, "plan my rollout", {"content": "ok"})], doc, "plan-checkpoints")
+    assert again.snippet_text == first.snippet_text and again.snippet_tokens == first.snippet_tokens
+    assert not any(u.startswith("check:") for u in again.delivered + again.in_other_words)

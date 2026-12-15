@@ -1,32 +1,32 @@
-# Skill check (OpenMinion 0.1.26, Rehearsal 0.1.0)
+# Skill check (OpenMinion 0.1.26, Rehearsal 0.1.1)
 
 No model and no key: a local stub model always picks the skill, so this shows only what OpenMinion keeps from each file and how much of it reaches the model in a normal turn. "Reached the model" counts the steps and checks that arrive word for word; those that arrive only in other words (usually because the Skill Card restates them) are listed under each skill.
 
 | skill | stored by OpenMinion | reached the model | skill block (tokens) | load warnings | portable format |
 |---|---|---|---|---|---|
-| blockchain-evm | 0/0 | — | 152 of ~2321 | 1 | ok |
-| API Account Create Post Share | 9/9 | 0% (cut off) | 154 of ~534 | 9 | portable.name_invalid |
-| API Account Publish Share | 9/9 | 0% (cut off) | 146 of ~446 | 9 | portable.name_invalid |
-| Browser Quick Loop (PinchTab) | 6/6 | 33% (cut off) | 139 of ~162 | 9 | portable.name_invalid |
-| Browser Login (Playwright) | 7/7 | 29% (cut off) | 148 of ~187 | 10 | portable.name_invalid |
-| CLI Chat Smoke Test - API Post Workflow | 9/9 | 0% (cut off) | 148 of ~297 | 9 | portable.name_invalid |
-| CLI Chat Smoke Test - Debugging | 8/8 | 0% (cut off) | 142 of ~264 | 9 | portable.name_invalid |
-| CLI Chat Smoke Test - Planning | 7/7 | 14% (cut off) | 145 of ~219 | 8 | portable.name_invalid |
-| CLI Chat Smoke Test - Web Research | 9/9 | 0% (cut off) | 142 of ~301 | 9 | portable.name_invalid |
-| commerce-order-care | 7/7 | 0% (cut off) | 163 of ~249 | 2 | ok |
-| Exec (Workspace Safe) | 5/5 | 40% (cut off) | 146 of ~162 | 8 | portable.name_invalid |
-| hello.greet | 4/5 | 80% | 115 of ~240 | 1 | portable.front_matter_required, portable.name_required, portable.description_required |
-| ops-incident-handoff | 5/8 | 50% (cut off) | 147 of ~260 | 1 | portable.front_matter_required, portable.name_required, portable.description_required |
-| ops-linux-diagnostics | 5/8 | 38% (cut off) | 147 of ~310 | 1 | portable.front_matter_required, portable.name_required, portable.description_required |
-| Perf Profile (Basic) | 5/5 | 20% (cut off) | 141 of ~178 | 9 | portable.name_invalid |
-| Plan with Checkpoints | 8/8 | 12% (cut off) | 139 of ~230 | 9 | portable.name_invalid |
-| React Status Ack | 4/4 | 75% | 143 of ~130 | 7 | portable.name_invalid |
-| Repository Delivery | 11/11 | 0% (cut off) | 146 of ~599 | 8 | portable.name_invalid |
-| Research Brief (Brave) | 5/5 | 20% (cut off) | 140 of ~210 | 7 | portable.name_invalid |
-| Security Researcher Local Lab | 6/6 | 33% (cut off) | 134 of ~252 | 2 | portable.name_invalid |
-| Security Researcher Offline | 6/6 | 17% (cut off) | 136 of ~252 | 1 | portable.name_invalid |
-| Security Researcher Readonly | 8/8 | 0% (cut off) | 152 of ~554 | 1 | portable.name_invalid |
-| Security Reviewer Readonly | 9/9 | 0% (cut off) | 150 of ~938 | 1 | portable.name_invalid |
+| blockchain-evm | 0/0 | — | 124 of ~2321 | 1 | ok |
+| API Account Create Post Share | 9/9 | 0% (cut off) | 124 of ~534 | 9 | portable.name_invalid |
+| API Account Publish Share | 9/9 | 0% (cut off) | 118 of ~446 | 9 | portable.name_invalid |
+| Browser Quick Loop (PinchTab) | 6/6 | 33% (cut off) | 118 of ~162 | 9 | portable.name_invalid |
+| Browser Login (Playwright) | 7/7 | 29% (cut off) | 124 of ~187 | 10 | portable.name_invalid |
+| CLI Chat Smoke Test - API Post Workflow | 9/9 | 0% (cut off) | 119 of ~297 | 9 | portable.name_invalid |
+| CLI Chat Smoke Test - Debugging | 8/8 | 0% (cut off) | 114 of ~264 | 9 | portable.name_invalid |
+| CLI Chat Smoke Test - Planning | 7/7 | 14% (cut off) | 118 of ~219 | 8 | portable.name_invalid |
+| CLI Chat Smoke Test - Web Research | 9/9 | 0% (cut off) | 116 of ~301 | 9 | portable.name_invalid |
+| commerce-order-care | 7/7 | 0% (cut off) | 124 of ~249 | 2 | ok |
+| Exec (Workspace Safe) | 5/5 | 40% (cut off) | 124 of ~162 | 8 | portable.name_invalid |
+| hello.greet | 4/5 | 80% | 84 of ~240 | 1 | portable.front_matter_required, portable.name_required, portable.description_required |
+| ops-incident-handoff | 5/8 | 50% (cut off) | 116 of ~260 | 1 | portable.front_matter_required, portable.name_required, portable.description_required |
+| ops-linux-diagnostics | 5/8 | 38% (cut off) | 104 of ~310 | 1 | portable.front_matter_required, portable.name_required, portable.description_required |
+| Perf Profile (Basic) | 5/5 | 20% (cut off) | 118 of ~178 | 9 | portable.name_invalid |
+| Plan with Checkpoints | 8/8 | 12% (cut off) | 116 of ~230 | 9 | portable.name_invalid |
+| React Status Ack | 4/4 | 75% | 117 of ~130 | 7 | portable.name_invalid |
+| Repository Delivery | 11/11 | 0% (cut off) | 120 of ~599 | 8 | portable.name_invalid |
+| Research Brief (Brave) | 5/5 | 20% (cut off) | 119 of ~210 | 7 | portable.name_invalid |
+| Security Researcher Local Lab | 6/6 | 33% (cut off) | 106 of ~252 | 2 | portable.name_invalid |
+| Security Researcher Offline | 6/6 | 17% (cut off) | 106 of ~252 | 1 | portable.name_invalid |
+| Security Researcher Readonly | 8/8 | 0% (cut off) | 124 of ~554 | 1 | portable.name_invalid |
+| Security Reviewer Readonly | 9/9 | 0% (cut off) | 119 of ~938 | 1 | portable.name_invalid |
 
 ## blockchain-evm
 
@@ -54,8 +54,6 @@ call result. The tools are structural: they verify what they are given and refus
 
 [tr
 ...[truncated]
-CURRENT TASK: absent (revision 0)
-Operate the OpenMinion EVM tools safely, from research to one approved send.
 ```
 
 </details>
@@ -103,8 +101,6 @@ Summary:
 
 [tru
 ...[truncated]
-CURRENT TASK: absent (revision 0)
-Full flow to create account, create post, and share post through a mock or sandbox API.
 ```
 
 </details>
@@ -151,8 +147,6 @@ Summary:
   - Never call a production service unless the user explicitly requests it
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Create post and share using an existing account through a mock or sandbox API.
 ```
 
 </details>
@@ -201,8 +195,6 @@ Take compact interactive snapshot.
 ## Step 3 - Act by ref
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Navigate, snapshot, click by ref, and resnapshot.
 ```
 
 </details>
@@ -252,8 +244,6 @@ Open login URL.
 
 [trun
 ...[truncated]
-CURRENT TASK: absent (revision 0)
-Create a persistent headed session for login-required sites.
 ```
 
 </details>
@@ -301,8 +291,6 @@ Procedure:
 ## Step 1 - Validate endpoint
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Simple API posting skill for CLI chat smoke testing with request/response handling.
 ```
 
 </details>
@@ -349,8 +337,6 @@ Procedure:
 ## Step 1 - Capture error context
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Simple debugging skill for CLI chat smoke testing with systematic error triage.
 ```
 
 </details>
@@ -362,7 +348,7 @@ Simple debugging skill for CLI chat smoke testing with systematic error triage.
 - never reached the model: step: Step 3 - List tasks per checkpoint: For each checkpoint, list small actionable tasks with Action and Verify statements.
 - never reached the model: step: Step 4 - Output format: Produce Markdown with:
 - reached the model only in other words: check: Contains 2-3 checkpoints
-- reached the model only in other words: check: Every task has Action and Verify
+- never reached the model: check: Every task has Action and Verify
 - reached the model only in other words: check: Ends with "Next action: ..."
 - load warning: sub-heading `step_1_restate_goal` was flattened into its parent section
 - load warning: sub-heading `step_2_define_checkpoints` was flattened into its parent section
@@ -397,8 +383,6 @@ Write the goal in one sentence.
 ## Step 2 - Define checkpoints
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Simple planning skill for CLI chat smoke testing with checkpoint structure.
 ```
 
 </details>
@@ -445,8 +429,6 @@ Summary:
 Procedure:
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Simple web research skill for CLI chat smoke testing with source summary.
 ```
 
 </details>
@@ -484,8 +466,6 @@ Procedure:
 
 [truncat
 ...[truncated]
-CURRENT TASK: absent (revision 0)
-Review a merchant checkout, place an explicitly approved order, or care for an existing order through the commerce tools.
 ```
 
 </details>
@@ -531,8 +511,6 @@ Run via `exec.run` with the configured execution policy.
 
 [t
 ...[truncated]
-CURRENT TASK: absent (revision 0)
-Run safe diagnostics commands inside workspace sandbox.
 ```
 
 </details>
@@ -560,8 +538,6 @@ Procedure:
 2. Call tool `hello_tool` with `{"name": "<value>"}`.
 3. Validate output starts with `hello `.
 4. Return output as final skill result.
-CURRENT TASK: absent (revision 0)
-Return a short greeting in a deterministic format for smoke checks and onboarding demos.
 ```
 
 </details>
@@ -595,8 +571,6 @@ Procedure:
 4. Include cancelled, timed-out, denied, or incomplete operations explicitly.
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Produce a concise incident handoff from system-operations evidence and durable job state.
 ```
 
 </details>
@@ -630,8 +604,6 @@ Procedure:
 3. Choose the smallest closed observation profile that answers the question.
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Collect bounded, read-only evidence about a configured local, container, or SSH target without accepting model-authored shell commands.
 ```
 
 </details>
@@ -677,8 +649,6 @@ Detect runtime stack (python/node/go/etc).
 ## Step 2 - Gather lightweight evidence
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Profile CPU and memory usage and summarize bottlenecks.
 ```
 
 </details>
@@ -725,8 +695,6 @@ Procedure:
 Write a one-sentence goal statement in user language.
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Turn a goal into small tasks with verification checkpoints.
 ```
 
 </details>
@@ -769,8 +737,6 @@ React with success indicator.
 
 ## Step 3 - Failure
 React with warning indicator and a short explanation.
-CURRENT TASK: absent (revision 0)
-Add reaction acknowledgements to user messages for progress signals.
 ```
 
 </details>
@@ -816,8 +782,6 @@ Summary:
 Procedure:
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Carry an approved repository change through review and delivery evidence.
 ```
 
 </details>
@@ -859,8 +823,6 @@ Procedure:
 Run up to three searches when needed: topic, topic latest, topic controversy.
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Produce a concise, cited brief using Brave Search.
 ```
 
 </details>
@@ -895,8 +857,6 @@ Procedure:
 2. Ask for missing objective or target-route details before executing.
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Validate one bounded objective against an approved synthetic local target.
 ```
 
 </details>
@@ -929,8 +889,6 @@ Procedure:
 1. Use readonly mode with the security_offline and security_reporting profiles active.
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Assess configured local archives and offline AWS snapshots with canonical evidence.
 ```
 
 </details>
@@ -964,8 +922,6 @@ Audit one operator-approved, clean local Git worktree at an expected revision
 
 [trunca
 ...[truncated]
-CURRENT TASK: absent (revision 0)
-Produce one evidence-backed candidate security report for trusted local source.
 ```
 
 </details>
@@ -1002,8 +958,6 @@ reports. Stop before remediation; acceptance alone does not authorize a repair.
 Procedure:
 
 [truncated]
-CURRENT TASK: absent (revision 0)
-Independently review complete local source-security reports and fresh-revision rescans.
 ```
 
 </details>
