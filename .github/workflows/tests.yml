@@ -19,4 +19,4 @@ jobs:
       - name: Through the real OpenMinion runtime (local stub model and the saved live recording; no key)
         run: pytest -m slow
       - name: Free skill check on the bundled examples
-        run: rehearse check examples/skills/plan-checkpoints examples/skills/plan-checkpoints-revised
+        run: rehearse check examples/skills/plan-checkpoints examples/skills/plan-checkpoints-revised examples/skills/release-notes-compact
