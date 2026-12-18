@@ -1,7 +1,7 @@
 # The demo video
 
 [`rehearsal-demo.mp4`](https://github.com/Nailer/rehearsal/blob/main/docs/demo/rehearsal-demo.mp4): 4 minutes 47 seconds, 1920×1080, narrated by a computer voice. GitHub only offers it
-as a download; [this link](https://cdn.jsdelivr.net/gh/Nailer/rehearsal@ca9a14d/docs/demo/rehearsal-demo.mp4) plays it in the browser (the jsDelivr CDN serving the same file from
+as a download; [this link](https://cdn.jsdelivr.net/gh/Nailer/rehearsal@c59a271/docs/demo/rehearsal-demo.mp4) plays it in the browser (the jsDelivr CDN serving the same file from
 this repo).
 
 ## What it shows

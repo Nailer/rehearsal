@@ -16,7 +16,7 @@
   path since v0.1.2), `ping`, and replays of all three saved live recordings. CI runs them on every push.
 - **Demo:** `docs/demo/rehearsal-demo.mp4` (4 min 47 s), rendered from real terminal recordings. On 18 Dec we added
   scenes of the passing skill and `admit`, and a narration in a computer voice.
-- **Try it:** `./try.sh` (no key, about 3 minutes), or one click in [GitHub Codespaces](https://codespaces.new/Nailer/rehearsal?quickstart=1). CI runs
+- **Try it:** `./try.sh` (no key; a few minutes, install included), or one click in [GitHub Codespaces](https://codespaces.new/Nailer/rehearsal?quickstart=1). CI runs
   `./try.sh --all` on every push, in the image a Codespace uses.
 - **Submitted (16 Dec 2026):** [community-projects PR #213](https://github.com/cortensor/community-projects/pull/213)
   and the [DoraHacks BUIDL](https://dorahacks.io/build/54957), both under review.

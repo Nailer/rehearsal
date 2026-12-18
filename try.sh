@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Try Rehearsal in about three minutes, with no key and no account: nothing is sent to a model.
+# Try Rehearsal in a few minutes, with no key and no account: nothing is sent to a model.
 #
 #   ./try.sh                 the free check, a replay of a recorded live run that PASSED, and `rehearse admit`
 #                            switching that skill on in a throwaway OpenMinion home (yours is never touched)
