@@ -20,3 +20,15 @@ jobs:
         run: pytest -m slow
       - name: Free skill check on the bundled examples
         run: rehearse check examples/skills/plan-checkpoints examples/skills/plan-checkpoints-revised examples/skills/release-notes-compact
+
+  try-it:
+    # The README's try-it path, end to end, in the image a GitHub Codespace for this repo uses.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/devcontainers/python:1-3.12-bookworm
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+      - name: ./try.sh --all (no key)
+        run: ./try.sh --all
